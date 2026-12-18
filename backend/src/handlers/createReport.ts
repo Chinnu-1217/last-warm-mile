@@ -1,8 +1,10 @@
+import { AnthropicBedrockMantle } from '@anthropic-ai/bedrock-sdk';
 import { extractWithRules } from '../domain/ruleExtractor.js';
 import { createReportSchema, formatZodError } from '../domain/validation.js';
 import { getRequestRepository } from '../lib/config.js';
 import { HttpError, json, parseJsonBody, withErrors, type HttpEvent } from '../lib/http.js';
-import { ingestReport, type ServiceDeps } from '../services/requestService.js';
+import { createBedrockExtractor } from '../services/bedrockExtractor.js';
+import { ingestReport, type Extractor, type ServiceDeps } from '../services/requestService.js';
 import { createOpenMeteoLookup } from '../services/weather.js';
 
 /** POST /reports: public (no login). Typed report → extracted, scored, stored request. */
@@ -31,10 +33,27 @@ export function makeCreateReportHandler(getDeps: () => ServiceDeps) {
   });
 }
 
+/**
+ * Extractor selection (PROJECT_CONTEXT.md §8):
+ *   BEDROCK_MODEL_ID set   → Claude on Amazon Bedrock (bedrock-mantle), falling back to rules on any failure
+ *   BEDROCK_MODEL_ID unset → rule-based extractor only
+ */
+function buildExtractor(): Extractor {
+  const modelId = process.env.BEDROCK_MODEL_ID?.trim();
+  if (!modelId) return async (text) => extractWithRules(text);
+  const client = new AnthropicBedrockMantle({
+    awsRegion: process.env.BEDROCK_REGION || process.env.AWS_REGION,
+    timeout: Number(process.env.BEDROCK_TIMEOUT_MS ?? 8000), // keep well inside the Lambda timeout
+    maxRetries: 1,
+  });
+  return createBedrockExtractor({ client, modelId });
+}
+
 const temperature = createOpenMeteoLookup();
+const extract = buildExtractor();
 
 export const handler = makeCreateReportHandler(() => ({
   repo: getRequestRepository(),
-  extract: async (text) => extractWithRules(text),
+  extract,
   temperature,
 }));

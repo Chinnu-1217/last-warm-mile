@@ -35,7 +35,7 @@ help first tonight**, then lets the nearest verified volunteer claim and deliver
         |               |                    |                         |
      Lambda          Lambda               Lambda                    Lambda          (Node.js 22, arm64)
         |
-        +--> extraction: Bedrock (Phase 2) → falls back to rule-based extractor (exists now)
+        +--> extraction: Claude on Bedrock (if BEDROCK_MODEL_ID) → falls back to rule-based extractor
         +--> Open-Meteo: temperature at lat/lon (exists now)
         +--> Nominatim geocoding of place text (Phase 2)
         +--> duplicate merge ≈150 m / 2 h (Phase 6)
@@ -56,7 +56,7 @@ help first tonight**, then lets the nearest verified volunteer claim and deliver
 | Compute | AWS Lambda, Node.js 22, arm64, bundled with esbuild | ✅ code + bundles |
 | DB | DynamoDB on-demand, 4 tables | ✅ defined; tested against DynamoDB Local |
 | Validation | zod 4 | ✅ |
-| AI extraction | Amazon Bedrock | ⏳ Phase 2 (rule-based extractor in use now) |
+| AI extraction | Claude in Amazon Bedrock (`bedrock-mantle`) via `@anthropic-ai/bedrock-sdk`, structured outputs | ✅ code + tests; enabled by `BEDROCK_MODEL_ID`; not live-verified (needs AWS) |
 | Weather | Open-Meteo (free, no key) | ✅ code; live call not verifiable in dev sandbox |
 | Geocoding | OSM Nominatim | ⏳ Phase 2 |
 | Auth | Amazon Cognito | ⏳ Phase 3 |
@@ -88,6 +88,7 @@ last-warm-mile/
 │   │   │   └── memoryRequestRepository.ts  # local dev/tests ONLY (refused inside Lambda)
 │   │   ├── services/
 │   │   │   ├── requestService.ts # ingestReport(), rescore(), listRankedRequests()
+│   │   │   ├── bedrockExtractor.ts # Claude on Bedrock structured extraction, rules fallback (never throws)
 │   │   │   └── weather.ts        # Open-Meteo client (null on failure)
 │   │   ├── handlers/            # one file = one Lambda (export `handler`, plus `make…Handler` for DI/tests)
 │   │   │   ├── createReport.ts  # POST /reports
@@ -190,6 +191,9 @@ Errors: `{error: string, details?: string[]}` with 400 (validation), 404, 413, 5
 | PORT | no | 3001 | local server port |
 | ALLOWED_ORIGIN | no | `*` | local server CORS |
 | AWS_REGION | in AWS | set by Lambda | |
+| BEDROCK_MODEL_ID | no | unset | e.g. `anthropic.claude-opus-5-5`. Unset → rules only |
+| BEDROCK_REGION | no | `AWS_REGION` | Region for the bedrock-mantle endpoint |
+| BEDROCK_TIMEOUT_MS | no | 8000 | Per-call timeout (1 retry) before rules fallback |
 
 ### Frontend (Vite, build-time, **public**: never put secrets here)
 | Var | Purpose |
@@ -197,7 +201,7 @@ Errors: `{error: string, details?: string[]}` with 400 (validation), 404, 413, 5
 | VITE_API_BASE_URL | API Gateway base URL (SAM output `ApiUrl`). Unset in dev → `/api` proxy |
 
 ### SAM parameters
-`AllowedOrigin` (CORS origin; set to the Amplify domain in production).
+`AllowedOrigin` (CORS origin; set to the Amplify domain in production), `BedrockModelId` (empty = no Bedrock), `BedrockResourceArn` (default `*`; narrow to the model ARN).
 
 ## 9. AWS resources
 
@@ -211,7 +215,7 @@ account credentials in the dev sandbox). Planned stack: `last-warm-mile` in `ap-
 | HealthFunction, CreateReportFunction, ListRequestsFunction | Lambda | no |
 | Amplify app, Cognito, S3, Bedrock access, EventBridge, SNS | — | not defined yet |
 
-IAM: each function has only the actions it needs (`dynamodb:PutItem` on Requests; `dynamodb:Query` on the status GSI).
+IAM: each function has only the actions it needs (`dynamodb:PutItem` on Requests + `bedrock-mantle:CreateInference` when `BedrockModelId` is set; `dynamodb:Query` on the status GSI).
 
 ## 10. Safety and privacy rules (non-negotiable)
 

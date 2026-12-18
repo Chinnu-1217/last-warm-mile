@@ -11,6 +11,8 @@
     "build": "node scripts/build.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/bedrock-sdk": "^1.4.0",
+    "@anthropic-ai/sdk": "^1.22.0",
     "@aws-sdk/client-dynamodb": "^3.1193.0",
     "@aws-sdk/lib-dynamodb": "^3.1193.0",
     "zod": "^4.6.7"

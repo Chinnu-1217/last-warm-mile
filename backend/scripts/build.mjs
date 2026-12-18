@@ -17,8 +17,8 @@ await Promise.all(
       format: 'esm',
       minify: true,
       sourcemap: 'linked',
-      // AWS SDK v3 ships with the nodejs22.x runtime; keep bundles small.
-      external: ['@aws-sdk/*'],
+      // Bundle ALL dependencies (DECISIONS D-018): the Bedrock SDK needs specific @aws-sdk/@smithy
+      // versions, so we do not rely on the SDK copy that ships with the Lambda runtime.
       banner: { js: "import { createRequire } from 'module'; const require = createRequire(import.meta.url);" },
       logLevel: 'warning',
     }),

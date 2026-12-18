@@ -1,9 +1,9 @@
 # DEVELOPMENT_STATUS
 
-_Last updated: 2026-12-18 · Phase 1 complete_
+_Last updated: 2026-12-18 · Phase 2.1 complete_
 
 ## Current phase
-**Phase 1 (Foundation): COMPLETE.** Next: **Phase 2 (Backend and AI)**.
+**Phase 1 (Foundation): COMPLETE. Phase 2 (Backend and AI): in progress**: 2.1 Bedrock extraction done; next 2.2 Nominatim geocoding.
 
 ## Completed
 - Monorepo (npm workspaces) on GitHub: https://github.com/Chinnu-1217/last-warm-mile (`main`).
@@ -16,7 +16,12 @@ _Last updated: 2026-12-18 · Phase 1 complete_
 - Frontend: Home, Report (text + device or manual location, example chips, extraction result), Volunteer ranked list (score breakdown bar, reason, tags, distance, auto-refresh), Coordinator placeholder, 404. Loading and error states throughout.
 
 ## In progress
-Nothing. Phase 1 closed cleanly.
+Phase 2. 2.1 is done (Bedrock extractor). Nothing is half-finished.
+
+### Phase 2.1 (done)
+- `backend/src/services/bedrockExtractor.ts`: Claude in Amazon Bedrock through `@anthropic-ai/bedrock-sdk` (`AnthropicBedrockMantle`), `messages.parse` + `zodOutputFormat` structured output, effort `low`, report wrapped in `<report>` tags, output clamped, never throws (falls back to rules on error, refusal, max_tokens or invalid output, and logs the reason).
+- Enabled only when `BEDROCK_MODEL_ID` is set (SAM parameter `BedrockModelId`); IAM `bedrock-mantle:CreateInference` is added only then.
+- Lambda bundles now include all dependencies (D-018).
 
 ## Pending (next phases)
 See `TASKS.md`. Highest priority: Bedrock extraction + Nominatim (Phase 2), then the Cognito + claim/deliver workflow (Phase 3).
@@ -33,10 +38,11 @@ See `TASKS.md`. Highest priority: Bedrock extraction + Nominatim (Phase 2), then
 | Responsive UI | Playwright desktop 1100 px + iPhone 13 screenshots; no console errors |
 
 ## Simulated vs real
+- **Real but not live-verified:** Bedrock extractor (needs an AWS account with model access).
 - **Real:** scoring, rule extraction, validation, DynamoDB adapter, Open-Meteo client code, Lambda handlers, SAM template.
 - **Local-only:** `MemoryRequestRepository` (refused inside Lambda) and `backend/src/local/server.ts`.
 - **Not yet verified live:** Open-Meteo (the dev sandbox blocks the host, so temperature shows "unknown" locally and the code path for failures is exercised); nothing deployed to AWS.
-- **Not implemented yet:** Bedrock, Nominatim, Cognito, claim/deliver, voice, maps, duplicates, EventBridge, SNS.
+- **Not implemented yet:** Nominatim, Cognito, claim/deliver, voice, maps, duplicates, EventBridge, SNS.
 
 ## Known bugs / limitations
 1. Rule extractor is heuristic: English "do" (Hindi "two") right before a people noun counts as 2 ("what do people need" → 2). Bedrock will supersede it.
@@ -48,17 +54,18 @@ See `TASKS.md`. Highest priority: Bedrock extraction + Nominatim (Phase 2), then
 ## Last successful test results (2026-12-18)
 ```
 npm run check            (root: typecheck + tests + build)
-  backend   Tests 28 passed | 2 skipped (30)   # integration tests skip without DYNAMODB_ENDPOINT
+  backend   Tests 39 passed | 2 skipped (41)   # integration tests skip without DYNAMODB_ENDPOINT
   frontend  Tests 3 passed (3)
   build     Built 3 Lambda bundles: createReport, health, listRequests; vite build OK
 DYNAMODB_ENDPOINT=http://localhost:8000 npx vitest run   (backend, DynamoDB Local running)
   Tests 30 passed (30)
 cfn-lint infra/template.yaml   → no findings
+Bundled createReport with BEDROCK_MODEL_ID set (dummy creds): Bedrock 401 → logged no_access → rules fallback → 201
 Manual smoke: curl /health, POST /reports (valid + invalid), GET /requests → all as expected
 Playwright: /requests desktop + mobile, /report submit flow → OK, 0 console errors
 ```
 
 ## Exact next steps
-1. (User) Configure AWS credentials; decide whether to deploy Phase 1 now (`HANDOFF.md` §Deploy).
-2. Implement `backend/src/services/bedrockExtractor.ts` (see `HANDOFF.md` §Next task), wire it into `createReport` with fallback to rules.
-3. Implement Nominatim geocoding and make lat/lon optional.
+1. (User) Configure AWS credentials, enable Claude model access in the Bedrock console (ap-south-1), pick the model, and approve the first `sam deploy` (HANDOFF.md §Deploy).
+2. Phase 2.2: Nominatim geocoding + optional lat/lon (HANDOFF.md "The exact next task").
+3. Phase 3: Cognito + claim/deliver with conditional writes (core MVP loop).

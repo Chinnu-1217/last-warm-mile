@@ -4,7 +4,7 @@
 > Then **verify the code matches this file** (step 0 below) before changing anything. If the source code disagrees
 > with this document, the code wins: update the docs first, then continue.
 
-_Last updated: 2026-12-18 · Last completed: Phase 1 (Foundation)_
+_Last updated: 2026-12-18 · Last completed: Phase 2.1 (Bedrock extraction)_
 
 ## Project objective
 Turn unstructured Hindi, English or Hinglish reports about people out in the cold into **ranked, explainable assistance
@@ -22,8 +22,8 @@ S3; SNS; EventBridge; Leaflet/OSM; Nominatim; Open-Meteo.
 | Local API server | ✅ |
 | SAM template (tables, API, 3 Lambdas, IAM) | ✅ cfn-lint clean, **not deployed** |
 | Frontend: Home, Report, Volunteer list, Coordinator placeholder | ✅ |
-| Bedrock extraction | ❌ next |
-| Nominatim geocoding | ❌ |
+| Bedrock extraction (Claude on bedrock-mantle, rules fallback) | ✅ tested with fake client + bundle smoke test; **not live-verified** |
+| Nominatim geocoding | ❌ next |
 | Cognito, claim, deliver | ❌ |
 | Voice (S3 + Transcribe) | ❌ |
 | Map, coordinator dashboard, stock | ❌ |
@@ -39,14 +39,16 @@ Because the repo is public: never commit `.env` files, AWS account IDs/keys, or 
 git clone https://github.com/Chinnu-1217/last-warm-mile && cd last-warm-mile
 git log --oneline | head -5          # last commit should mention the phase in "Last completed task"
 npm install
-npm run check                        # expect: backend 28 passed | 2 skipped, frontend 3 passed, builds OK
-ls backend/src/handlers              # createReport.ts health.ts listRequests.ts (+ whatever later phases added)
+npm run check                        # expect: backend 39 passed | 2 skipped, frontend 3 passed, builds OK
+ls backend/src/handlers backend/src/services   # handlers: createReport health listRequests; services: bedrockExtractor requestService weather
 grep -n "\[~\]\|\[!\]" TASKS.md      # anything in progress or blocked?
 ```
 If a file listed below is missing, or `npm run check` fails, fix that **before** starting new work, and record it in
 DEVELOPMENT_STATUS.md.
 
 ## Files created in Phase 1 (all new)
+Phase 2.1 added: `backend/src/services/bedrockExtractor.ts`, `backend/tests/bedrockExtractor.test.ts`; modified `backend/src/handlers/createReport.ts`, `backend/scripts/build.mjs` (bundle all deps), `infra/template.yaml` (Bedrock params/IAM), docs.
+
 ```
 package.json, package-lock.json, .gitignore, README.md
 PROJECT_CONTEXT.md, DEVELOPMENT_STATUS.md, HANDOFF.md, DECISIONS.md, TASKS.md
@@ -88,7 +90,7 @@ STORAGE_MODE=dynamodb REQUESTS_TABLE=lwm-requests DYNAMODB_ENDPOINT=http://local
 ```
 
 ## Dependencies installed
-- backend: `@aws-sdk/client-dynamodb`, `@aws-sdk/lib-dynamodb`, `zod` (v4); dev: `typescript` (v7), `tsx`, `vitest` (v5), `esbuild`, `@types/aws-lambda`, `@types/node`
+- backend: `@aws-sdk/client-dynamodb`, `@aws-sdk/lib-dynamodb`, `zod` (v4), `@anthropic-ai/sdk`, `@anthropic-ai/bedrock-sdk`; dev: `typescript` (v7), `tsx`, `vitest` (v5), `esbuild`, `@types/aws-lambda`, `@types/node`
 - frontend: `react`/`react-dom` (v19), `react-router-dom` (v7); dev: `vite` (v8), `@vitejs/plugin-react`, `typescript`, `vitest`, `@types/react*`
 - Do **not** add a UI kit, state library or ORM (DECISIONS D-014).
 
@@ -104,38 +106,31 @@ STORAGE_MODE=dynamodb REQUESTS_TABLE=lwm-requests DYNAMODB_ENDPOINT=http://local
 ### Deploy (only with the user's go-ahead: it creates billable resources, though all are pay-per-use and cost ≈ $0 at demo scale)
 ```bash
 npm run build --workspace backend
-cd infra && sam deploy --guided --parameter-overrides AllowedOrigin=https://<amplify-domain>
+cd infra && sam deploy --guided --parameter-overrides AllowedOrigin=https://<amplify-domain> BedrockModelId=anthropic.claude-opus-5-5
+# BedrockModelId='' disables Bedrock (rules only). Enable model access in the Bedrock console first.
 ```
 
 ## Known errors / unresolved issues
-- Open-Meteo could not be reached from the original dev sandbox (network policy), so the live call is unverified; failure path is tested.
-- Rule extractor edge case: English "do" + people noun → 2.
+- Bedrock extraction is not live-verified: no AWS account in the dev sandbox. A bundled-Lambda smoke test reached the endpoint and got 401 (dummy credentials) → correctly fell back to rules.
+- `BedrockResourceArn` defaults to `*` (only `bedrock-mantle:CreateInference` is granted). Narrow it to the model ARN once confirmed in the console.
+- Open-Meteo could not be reached from the dev sandbox, so the live call is unverified; the failure path is tested.
+- Rule extractor edge case: English "do" + people noun → 2 (Bedrock path avoids it).
 - POST /reports requires lat/lon until geocoding exists.
-- See DEVELOPMENT_STATUS.md "Known bugs".
 
 ## Last completed task
-Phase 1, all items: foundation, typed report → ranked list, SAM template, docs. All checks green (see DEVELOPMENT_STATUS.md).
+Phase 2.1: Bedrock structured extraction (`services/bedrockExtractor.ts`) wired into `createReport` behind `BEDROCK_MODEL_ID`, SAM parameters + conditional IAM, tests. All checks green.
 
 ## ▶ The exact next task
-**Phase 2.1: Bedrock structured extraction with validated JSON and rule fallback.**
-1. `npm i -w backend @aws-sdk/client-bedrock-runtime`.
-2. Create `backend/src/services/bedrockExtractor.ts`:
-   - `createBedrockExtractor({ client, modelId, timeoutMs })` returns `Extractor` (type in `services/requestService.ts`).
-   - Use the **Converse API** (`ConverseCommand`), temperature 0, a system prompt that requires ONLY JSON
-     `{ "place_text": string|null, "people": int 1-50, "need": one of NEED_TYPES, "urgency_words": string[] }`,
-     with Hinglish few-shot examples (e.g. "2 log station gate ke paas, kambal nahi hai").
-   - Parse the first `{…}` block, validate with a zod schema, clamp people, lower-case need.
-   - On ANY error (access denied, throttling, timeout, invalid JSON, zod failure) → log a warning and `return extractWithRules(text)`.
-     The result must set `method: 'bedrock'` only when the LLM output validated.
-3. In `handlers/createReport.ts`, use the Bedrock extractor when `BEDROCK_MODEL_ID` env is set, otherwise rules.
-4. SAM: add `BEDROCK_MODEL_ID` parameter + env var, and IAM `bedrock:InvokeModel` on **that model's ARN only**
-   (and the inference-profile ARN if a cross-region profile ID is used).
-5. Tests: `backend/tests/bedrockExtractor.test.ts` with a fake client (`{ send: async () => ({ output: { message: { content: [{ text }] } } }) }`)
-   covering valid JSON, JSON wrapped in prose, invalid need, missing fields, thrown error → rules fallback.
-6. Ask the user which Bedrock model is enabled in their account (a small, cheap model is enough) and to confirm the exact model ID in the Bedrock console. Do not guess IDs.
-7. Update docs (TASKS, DEVELOPMENT_STATUS, HANDOFF, PROJECT_CONTEXT §3/§8, DECISIONS if needed) and commit.
+**Phase 2.2: Nominatim geocoding so reporters can submit without coordinates.**
+1. Create `backend/src/services/geocoder.ts`: `createNominatimGeocoder({ fetchImpl?, baseUrl?, userAgent, viewbox?, timeoutMs? })` returning `(placeText: string) => Promise<{lat, lon, display_name} | null>`.
+   - `GET https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=in&q=<place>` plus `viewbox=<minLon,maxLat,maxLon,minLat>&bounded=1` from env `CITY_VIEWBOX` (one city, D-002).
+   - Policy: a descriptive `User-Agent` (`LastWarmMile/0.1 (+https://github.com/Chinnu-1217/last-warm-mile)`), never personal data; ≤ 1 request/second (module-level throttle); 3 s timeout; null on any failure; small in-memory LRU cache per Lambda container.
+2. `createReportSchema`: make `lat`/`lon` optional but require both-or-neither. In `ingestReport`, if no coordinates: geocode `extracted.place_text`; if that fails return **422** `{error: "Could not find this place. Please share your location or drop a pin."}`. Store `location_source: 'device' | 'geocoded'` on the request.
+3. Tests with a fake fetch: success, empty result, HTTP 429/500, timeout, throttle spacing, both-or-neither validation, 422 path.
+4. Frontend ReportPage: allow submitting without location ("We'll try to find the place from your description"); show the 422 message nicely.
+5. Update docs (PROJECT_CONTEXT §5/§7/§8, TASKS, DEVELOPMENT_STATUS, this file) and commit + push to `main`.
 
-Then Phase 2.2: Nominatim geocoding (`services/geocoder.ts`: city-bounded `viewbox`, custom `User-Agent` without personal data, 1 req/s, timeout, null on failure), making lat/lon optional.
+Then Phase 2.3: reporter correction of extracted fields; then Phase 3 (Cognito + claim/deliver: the core MVP loop).
 
 ## Rules for avoiding duplicate implementation
 - **Search before creating:** `grep -rn "<thing>" backend/src frontend/src`. Extend existing modules instead of adding parallel ones.

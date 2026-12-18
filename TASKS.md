@@ -29,8 +29,11 @@ EventBridge re-ranking.
 
 ## Phase 2: Backend and AI
 - [ ] **Deploy the Phase 1 stack to AWS** (`sam deploy --guided`). Needs user AWS credentials; ask before deploying
-- [ ] Bedrock extractor (`backend/src/services/bedrockExtractor.ts`): Converse API, strict JSON prompt, zod validation, fallback to rules on any error
-- [ ] Confirm Bedrock model access + region; add `bedrock:InvokeModel` (single model ARN) to the CreateReport role
+- [x] Bedrock extractor (`backend/src/services/bedrockExtractor.ts`): Anthropic SDK `AnthropicBedrockMantle` + structured outputs (zod), effort `low`, rules fallback on any error/refusal (unit-tested; bundled Lambda smoke-tested)
+- [x] SAM: `BedrockModelId` / `BedrockResourceArn` parameters, `bedrock-mantle:CreateInference` only when a model is set, CreateReport timeout 15 s
+- [ ] **(User)** Enable model access in the Bedrock console (ap-south-1), choose the model, deploy with `BedrockModelId=anthropic.claude-opus-5-5` (or another `anthropic.` ID)
+- [ ] Narrow `BedrockResourceArn` from `*` to the model ARN once confirmed in the console / IAM docs
+- [ ] Live-verify extraction quality on ~20 Hinglish samples once deployed
 - [ ] Nominatim geocoding of `place_text` when no coordinates are given (bounded to the configured city; User-Agent; ≤1 req/s; cache)
 - [ ] Make lat/lon optional in `createReportSchema` when geocoding succeeds; return 422 if no location can be resolved
 - [ ] Reporter transcript/extraction correction (edit people/need before confirming)

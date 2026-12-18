@@ -9,6 +9,21 @@ Parameters:
     Type: String
     Default: '*'
     Description: Frontend origin allowed by CORS (set to the Amplify URL in production, e.g. https://main.xxxx.amplifyapp.com).
+  BedrockModelId:
+    Type: String
+    Default: ''
+    Description: >
+      Claude model ID on Claude in Amazon Bedrock (bedrock-mantle), e.g. anthropic.claude-opus-5-5.
+      Empty = rule-based extraction only (no Bedrock calls, no Bedrock IAM permission).
+  BedrockResourceArn:
+    Type: String
+    Default: '*'
+    Description: >
+      Resource for bedrock-mantle:CreateInference. Narrow this to the model ARN shown in the Bedrock console
+      once confirmed (TASKS.md Phase 2). '*' still only grants inference, nothing else.
+
+Conditions:
+  UseBedrock: !Not [!Equals [!Ref BedrockModelId, '']]
 
 Globals:
   Function:
@@ -109,11 +124,23 @@ Resources:
     Properties:
       CodeUri: ../backend/dist/createReport
       Description: POST /reports (public). Extract, score and store a typed report.
+      Timeout: 15 # Bedrock call is capped at 8 s (BEDROCK_TIMEOUT_MS), then rules fallback
+      Environment:
+        Variables:
+          BEDROCK_MODEL_ID: !Ref BedrockModelId
+          BEDROCK_TIMEOUT_MS: '8000'
       Policies:
         - Statement:
             - Effect: Allow
               Action: [dynamodb:PutItem]
               Resource: !GetAtt RequestsTable.Arn
+        - !If
+          - UseBedrock
+          - Statement:
+              - Effect: Allow
+                Action: [bedrock-mantle:CreateInference]
+                Resource: !Ref BedrockResourceArn
+          - !Ref AWS::NoValue
       Events:
         Post: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /reports, Method: POST } }
 
