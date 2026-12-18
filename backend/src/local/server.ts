@@ -3,24 +3,45 @@
  * mimics API Gateway HTTP API (payload v2). Not deployed.
  *
  *   STORAGE_MODE=memory (default here) → JSON file in backend/.local-data/
- *   STORAGE_MODE=dynamodb + REQUESTS_TABLE + DYNAMODB_ENDPOINT → DynamoDB Local or AWS
+ *   STORAGE_MODE=dynamodb + REQUESTS_TABLE + CLAIMS_TABLE + DYNAMODB_ENDPOINT → DynamoDB Local or AWS
+ *
+ * DEV ONLY identity: send header `x-dev-user: <sub>[,group...]`, e.g. `x-dev-user: vol-1,volunteers`.
+ * Enabled here via LWM_DEV_AUTH=true; getCaller() ignores it inside Lambda. Replaced by Cognito (Phase 3.2).
  */
 import { createServer, type IncomingMessage } from 'node:http';
 import type { HttpEvent, HttpResult } from '../lib/http.js';
 
 process.env.STORAGE_MODE ??= 'memory';
+process.env.LWM_DEV_AUTH ??= 'true';
 
 type Handler = (event: HttpEvent) => Promise<HttpResult>;
 
 const { handler: createReport } = await import('../handlers/createReport.js');
 const { handler: listRequests } = await import('../handlers/listRequests.js');
 const { handler: health } = await import('../handlers/health.js');
+const { handler: claimRequest } = await import('../handlers/claimRequest.js');
+const { handler: deliverRequest } = await import('../handlers/deliverRequest.js');
 
-const routes: Record<string, Handler> = {
-  'POST /reports': createReport,
-  'GET /requests': listRequests,
-  'GET /health': health,
-};
+/** Same route keys as infra/template.yaml. `{param}` segments become pathParameters. */
+const routes: Array<[string, Handler]> = [
+  ['POST /reports', createReport],
+  ['GET /requests', listRequests],
+  ['POST /requests/{id}/claim', claimRequest],
+  ['POST /requests/{id}/deliver', deliverRequest],
+  ['GET /health', health],
+];
+
+function matchRoute(method: string, path: string): { handler: Handler; routeKey: string; params: Record<string, string> } | null {
+  for (const [key, handler] of routes) {
+    const [m, pattern] = key.split(' ') as [string, string];
+    if (m !== method) continue;
+    const names: string[] = [];
+    const re = new RegExp('^' + pattern.replace(/\{(\w+)\}/g, (_, n: string) => (names.push(n), '([^/]+)')) + '$');
+    const hit = re.exec(path);
+    if (hit) return { handler, routeKey: key, params: Object.fromEntries(names.map((n, i) => [n, decodeURIComponent(hit[i + 1]!)])) };
+  }
+  return null;
+}
 
 const PORT = Number(process.env.PORT ?? 3001);
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN ?? '*';
@@ -62,13 +83,16 @@ function toEvent(req: IncomingMessage, body: string): HttpEvent {
 
 const server = createServer(async (req, res) => {
   res.setHeader('access-control-allow-origin', ALLOWED_ORIGIN);
-  res.setHeader('access-control-allow-headers', 'content-type,authorization');
+  res.setHeader('access-control-allow-headers', 'content-type,authorization,x-dev-user');
   res.setHeader('access-control-allow-methods', 'GET,POST,OPTIONS');
   if (req.method === 'OPTIONS') return void res.writeHead(204).end();
 
   const event = toEvent(req, await readBody(req));
-  const handler = routes[event.routeKey];
-  if (!handler) return void res.writeHead(404, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'Not found' }));
+  const route = matchRoute(event.requestContext.http.method, event.rawPath);
+  if (!route) return void res.writeHead(404, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'Not found' }));
+  const handler = route.handler;
+  event.routeKey = route.routeKey;
+  event.pathParameters = Object.keys(route.params).length ? route.params : undefined;
 
   const started = Date.now();
   const result = await handler(event);

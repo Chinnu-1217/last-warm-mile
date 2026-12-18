@@ -38,3 +38,8 @@ export function breakdownParts(b: ScoreBreakdown): Array<{ label: string; value:
     { label: 'Extra reports', value: b.confidence_bonus },
   ];
 }
+
+/** OpenStreetMap link for an exact location (only available to signed-in volunteers). */
+export function mapLink(lat: number, lon: number): string {
+  return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=18/${lat}/${lon}`;
+}

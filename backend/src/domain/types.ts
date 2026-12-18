@@ -48,6 +48,17 @@ export interface AssistanceRequest {
   claimed_by?: string;
   claimed_at?: string;
   delivered_at?: string;
+  /** Optional note from the volunteer at delivery (≤ 300 chars, no names/photos). */
+  delivery_note?: string;
+}
+
+/** One row per claimed request (Claims table, PK request_id). */
+export interface Claim {
+  request_id: string;
+  volunteer_id: string;
+  claimed_at: string;
+  delivered_at?: string;
+  note?: string;
 }
 
 /** Output of the extraction step (rules or Bedrock), before scoring and storage. */

@@ -88,6 +88,8 @@ export interface RankedRequest extends AssistanceRequest {
 export interface ListOptions {
   status: RequestStatus;
   limit: number;
+  /** Only requests claimed by this volunteer ("My claims"). */
+  claimedBy?: string;
   origin?: { lat: number; lon: number };
   /** When false, coordinates are coarsened (~1 km) and raw report text is hidden. */
   exactLocation: boolean;
@@ -95,10 +97,13 @@ export interface ListOptions {
 
 export async function listRankedRequests(opts: ListOptions, deps: Pick<ServiceDeps, 'repo' | 'now'>): Promise<RankedRequest[]> {
   const now = (deps.now ?? (() => new Date()))();
-  const items = await deps.repo.listByStatus(opts.status, 500);
-  return items
-    .map((r) => (r.status === 'OPEN' ? rescore(r, now) : r))
-    .sort((a, b) => b.score - a.score || a.created_at.localeCompare(b.created_at))
+  const items = (await deps.repo.listByStatus(opts.status, 500)).filter((r) => !opts.claimedBy || r.claimed_by === opts.claimedBy);
+  // OPEN: most urgent first. CLAIMED/DELIVERED: most recently updated first.
+  const ranked =
+    opts.status === 'OPEN'
+      ? items.map((r) => rescore(r, now)).sort((a, b) => b.score - a.score || a.created_at.localeCompare(b.created_at))
+      : items.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  return ranked
     .slice(0, opts.limit)
     .map((r) => {
       const distance = opts.origin ? Math.round(distanceKm(opts.origin.lat, opts.origin.lon, r.lat, r.lon) * 10) / 10 : null;
@@ -113,4 +118,21 @@ export async function listRankedRequests(opts: ListOptions, deps: Pick<ServiceDe
         location_precision: 'approximate' as const,
       };
     });
+}
+
+/** Volunteer claims an OPEN request. Exactly one concurrent claim wins (conditional write). */
+export async function claimRequest(id: string, volunteerId: string, deps: Pick<ServiceDeps, 'repo' | 'now'>): Promise<AssistanceRequest> {
+  const at = (deps.now ?? (() => new Date()))().toISOString();
+  return deps.repo.claim(id, volunteerId, at);
+}
+
+/** The claiming volunteer marks the request delivered, optionally with a short note. */
+export async function deliverRequest(
+  id: string,
+  volunteerId: string,
+  note: string | undefined,
+  deps: Pick<ServiceDeps, 'repo' | 'now'>,
+): Promise<AssistanceRequest> {
+  const at = (deps.now ?? (() => new Date()))().toISOString();
+  return deps.repo.deliver(id, volunteerId, at, note || undefined);
 }

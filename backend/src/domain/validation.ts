@@ -24,7 +24,13 @@ export const listRequestsQuerySchema = z.object({
   lat: z.coerce.number().min(-90).max(90).optional(),
   lon: z.coerce.number().min(-180).max(180).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
+  /** "1" → only requests claimed by the signed-in volunteer (needs auth). */
+  mine: z.enum(['1', 'true']).optional(),
 });
+
+export const deliverSchema = z
+  .object({ note: z.string().trim().max(300, 'Note must be at most 300 characters').optional() })
+  .default({});
 export type ListRequestsQuery = z.infer<typeof listRequestsQuerySchema>;
 
 /** Turns a ZodError into a short list of "field: message" strings for API responses. */

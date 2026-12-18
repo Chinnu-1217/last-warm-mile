@@ -6,6 +6,7 @@ import type { RequestRepository } from '../repositories/requestRepository.js';
 /**
  * Environment variables (documented in PROJECT_CONTEXT.md §Environment):
  *   REQUESTS_TABLE     DynamoDB table name. Required in AWS.
+ *   CLAIMS_TABLE       Claims table name. Required for claim/deliver.
  *   DYNAMODB_ENDPOINT  Optional, e.g. http://localhost:8000 for DynamoDB Local.
  *   STORAGE_MODE       'dynamodb' (default) | 'memory' (local dev only; refused inside Lambda).
  *   LOCAL_DATA_FILE    Optional JSON file for memory mode persistence.
@@ -22,7 +23,7 @@ export function getRequestRepository(): RequestRepository {
   }
   const table = process.env.REQUESTS_TABLE;
   if (!table) throw new Error('REQUESTS_TABLE environment variable is required');
-  cachedRepo = new DynamoRequestRepository(createDocumentClient(process.env.DYNAMODB_ENDPOINT), table);
+  cachedRepo = new DynamoRequestRepository(createDocumentClient(process.env.DYNAMODB_ENDPOINT), table, process.env.CLAIMS_TABLE);
   return cachedRepo;
 }
 

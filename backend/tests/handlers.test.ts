@@ -99,7 +99,7 @@ describe('POST /reports', () => {
 
   it('returns 500 without leaking internals when storage fails', async () => {
     const deps: ServiceDeps = {
-      repo: { create: async () => { throw new Error('secret db detail'); }, get: async () => null, listByStatus: async () => [] },
+      repo: { create: async () => { throw new Error('secret db detail'); }, get: async () => null, listByStatus: async () => [], claim: async () => { throw new Error('x'); }, deliver: async () => { throw new Error('x'); } },
       extract: async (t) => extractWithRules(t),
       temperature: async () => 4,
     };

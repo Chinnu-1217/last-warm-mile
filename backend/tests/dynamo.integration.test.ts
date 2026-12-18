@@ -5,10 +5,12 @@
 import { CreateTableCommand, DeleteTableCommand, DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AssistanceRequest } from '../src/domain/types.js';
+import { ConflictError, ForbiddenError, NotFoundError } from '../src/domain/errors.js';
 import { DynamoRequestRepository, STATUS_INDEX, createDocumentClient } from '../src/repositories/dynamoRequestRepository.js';
 
 const endpoint = process.env.DYNAMODB_ENDPOINT;
 const table = `lwm-requests-test-${Date.now()}`;
+const claimsTable = `lwm-claims-test-${Date.now()}`;
 
 function req(id: string, status: AssistanceRequest['status'], created_at: string): AssistanceRequest {
   return {
@@ -29,9 +31,17 @@ describe.skipIf(!endpoint)('DynamoRequestRepository (DynamoDB Local)', () => {
       KeySchema: [{ AttributeName: 'id', KeyType: 'HASH' }],
       GlobalSecondaryIndexes: [{ IndexName: STATUS_INDEX, KeySchema: [{ AttributeName: 'status', KeyType: 'HASH' }, { AttributeName: 'created_at', KeyType: 'RANGE' }], Projection: { ProjectionType: 'ALL' } }],
     }));
-    repo = new DynamoRequestRepository(createDocumentClient(endpoint), table);
+    await raw.send(new CreateTableCommand({
+      TableName: claimsTable, BillingMode: 'PAY_PER_REQUEST',
+      AttributeDefinitions: [{ AttributeName: 'request_id', AttributeType: 'S' }],
+      KeySchema: [{ AttributeName: 'request_id', KeyType: 'HASH' }],
+    }));
+    repo = new DynamoRequestRepository(createDocumentClient(endpoint), table, claimsTable);
   });
-  afterAll(async () => { await raw.send(new DeleteTableCommand({ TableName: table })); });
+  afterAll(async () => {
+    await raw.send(new DeleteTableCommand({ TableName: table }));
+    await raw.send(new DeleteTableCommand({ TableName: claimsTable }));
+  });
 
   it('creates, gets and refuses duplicate ids', async () => {
     await repo.create(req('a', 'OPEN', '2026-12-18T10:00:00Z'));
@@ -45,5 +55,38 @@ describe.skipIf(!endpoint)('DynamoRequestRepository (DynamoDB Local)', () => {
     await repo.create(req('c', 'DELIVERED', '2026-12-18T12:00:00Z'));
     expect((await repo.listByStatus('OPEN', 10)).map((r) => r.id)).toEqual(['b', 'a']);
     expect((await repo.listByStatus('DELIVERED', 10)).map((r) => r.id)).toEqual(['c']);
+  });
+
+  it('claim: OPEN → CLAIMED, then conflict / not found', async () => {
+    await repo.create(req('k1', 'OPEN', '2026-12-18T13:00:00Z'));
+    const claimed = await repo.claim('k1', 'vol-1', '2026-12-18T14:00:00Z');
+    expect(claimed).toMatchObject({ status: 'CLAIMED', claimed_by: 'vol-1', claimed_at: '2026-12-18T14:00:00Z' });
+    await expect(repo.claim('k1', 'vol-2', '2026-12-18T14:01:00Z')).rejects.toBeInstanceOf(ConflictError);
+    await expect(repo.claim('nope', 'vol-2', '2026-12-18T14:01:00Z')).rejects.toBeInstanceOf(NotFoundError);
+    expect((await repo.get('k1'))?.claimed_by).toBe('vol-1');
+  });
+
+  it('claim: exactly one of 10 concurrent claims wins (conditional transaction)', async () => {
+    await repo.create(req('race', 'OPEN', '2026-12-18T15:00:00Z'));
+    const results = await Promise.allSettled(Array.from({ length: 10 }, (_, i) => repo.claim('race', `vol-${i}`, '2026-12-18T15:01:00Z')));
+    const won = results.filter((r) => r.status === 'fulfilled');
+    const lost = results.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
+    expect(won).toHaveLength(1);
+    expect(lost).toHaveLength(9);
+    for (const l of lost) expect(l.reason).toBeInstanceOf(ConflictError);
+    const winner = (won[0] as PromiseFulfilledResult<AssistanceRequest>).value.claimed_by;
+    expect((await repo.get('race'))?.claimed_by).toBe(winner);
+  });
+
+  it('deliver: only the claimer, only once', async () => {
+    await repo.create(req('d1', 'OPEN', '2026-12-18T16:00:00Z'));
+    await expect(repo.deliver('d1', 'vol-1', '2026-12-18T16:05:00Z')).rejects.toBeInstanceOf(ConflictError);
+    await repo.claim('d1', 'vol-1', '2026-12-18T16:01:00Z');
+    await expect(repo.deliver('d1', 'vol-2', '2026-12-18T16:05:00Z')).rejects.toBeInstanceOf(ForbiddenError);
+    const done = await repo.deliver('d1', 'vol-1', '2026-12-18T16:30:00Z', '2 kambal diye');
+    expect(done).toMatchObject({ status: 'DELIVERED', delivered_at: '2026-12-18T16:30:00Z', delivery_note: '2 kambal diye' });
+    await expect(repo.deliver('d1', 'vol-1', '2026-12-18T16:31:00Z')).rejects.toBeInstanceOf(ConflictError);
+    await expect(repo.deliver('missing', 'vol-1', '2026-12-18T16:31:00Z')).rejects.toBeInstanceOf(NotFoundError);
+    expect((await repo.listByStatus('DELIVERED', 10)).map((r) => r.id)).toContain('d1');
   });
 });

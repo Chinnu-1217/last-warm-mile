@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import RequestCard from '../components/RequestCard';
 import { ErrorBox, Spinner } from '../components/StatusMessage';
-import { ApiError, listRequests } from '../lib/api';
+import { ApiError, claimRequest, listRequests } from '../lib/api';
+import { isVerified, useIdentity } from '../lib/identity';
 import type { RankedRequest } from '../lib/types';
 import { useGeolocation } from '../lib/useGeolocation';
 
@@ -13,6 +15,9 @@ export default function RequestsPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const { identity } = useIdentity();
+  const [claiming, setClaiming] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string; link?: boolean } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -26,7 +31,35 @@ export default function RequestsPage() {
     } finally {
       setLoading(false);
     }
-  }, [geo.coords]);
+  }, [geo.coords, identity]);
+
+  async function onClaim(id: string) {
+    setClaiming(id);
+    setNotice(null);
+    try {
+      await claimRequest(id);
+      setNotice({ kind: 'ok', text: 'Claimed. It is now in My claims. Please go as soon as you can.', link: true });
+    } catch (err) {
+      const e = err instanceof ApiError ? err : new ApiError(0, 'Could not claim');
+      setNotice({
+        kind: 'error',
+        text: e.status === 409 ? 'Another volunteer claimed this request just before you. Pick another one.' : e.message,
+      });
+    } finally {
+      setClaiming(null);
+      void load();
+    }
+  }
+
+  const claimButton = (id: string) => {
+    if (!identity) return <span className="muted small">Sign in as a volunteer to claim</span>;
+    if (!isVerified(identity)) return <span className="muted small">Your account is waiting for verification by a coordinator</span>;
+    return (
+      <button className="btn btn-primary" onClick={() => void onClaim(id)} disabled={claiming !== null}>
+        {claiming === id ? 'Claiming…' : 'Claim this request'}
+      </button>
+    );
+  };
 
   useEffect(() => {
     void load();
@@ -52,6 +85,11 @@ export default function RequestsPage() {
         </div>
       </div>
       {geo.error ? <p className="field-error">{geo.error}</p> : null}
+      {notice ? (
+        <div className={notice.kind === 'ok' ? 'ok-box' : 'error-box'} role="status">
+          {notice.text} {notice.link ? <Link to="/my-claims">Go to My claims →</Link> : null}
+        </div>
+      ) : null}
 
       {loading && requests === null ? <Spinner label="Loading requests…" /> : null}
       {error ? <ErrorBox title="Could not load requests" onRetry={() => void load()}>{error}</ErrorBox> : null}
@@ -59,7 +97,7 @@ export default function RequestsPage() {
         <div className="card empty">No open requests right now. 🎉</div>
       ) : null}
       <div className="list">
-        {requests?.map((r, i) => <RequestCard key={r.id} request={r} rank={i + 1} />)}
+        {requests?.map((r, i) => <RequestCard key={r.id} request={r} rank={i + 1} actions={claimButton(r.id)} />)}
       </div>
     </section>
   );

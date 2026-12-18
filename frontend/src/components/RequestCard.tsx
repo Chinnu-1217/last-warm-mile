@@ -1,14 +1,22 @@
-import { formatDistance, NEED_LABEL, priorityBand, timeAgo } from '../lib/format';
+import type { ReactNode } from 'react';
+import { formatDistance, mapLink, NEED_LABEL, priorityBand, timeAgo } from '../lib/format';
 import type { RankedRequest } from '../lib/types';
 import ScoreBreakdown from './ScoreBreakdown';
 
-export default function RequestCard({ request, rank }: { request: RankedRequest; rank: number }) {
+interface Props {
+  request: RankedRequest;
+  rank?: number;
+  /** Action area (Claim / Deliver controls). */
+  actions?: ReactNode;
+}
+
+export default function RequestCard({ request, rank, actions }: Props) {
   const band = priorityBand(request.score);
   const distance = formatDistance(request.distance_km);
   return (
     <article className={`card request-card band-${band}`}>
       <div className="request-head">
-        <div className="rank" aria-label={`Rank ${rank}`}>#{rank}</div>
+        {rank !== undefined ? <div className="rank" aria-label={`Rank ${rank}`}>#{rank}</div> : <div />}
         <div className="request-title">
           <h3>
             {NEED_LABEL[request.need]} for {request.people} {request.people === 1 ? 'person' : 'people'}
@@ -18,6 +26,11 @@ export default function RequestCard({ request, rank }: { request: RankedRequest;
             reported {timeAgo(request.created_at)}
             {distance ? <> · {distance}</> : null}
           </p>
+          {request.location_precision === 'exact' ? (
+            <p className="small">
+              <a href={mapLink(request.lat, request.lon)} target="_blank" rel="noreferrer">📍 Open exact location in map</a>
+            </p>
+          ) : null}
         </div>
         <div className={`score score-${band}`} title="Priority score">
           {Math.round(request.score)}
@@ -25,8 +38,13 @@ export default function RequestCard({ request, rank }: { request: RankedRequest;
         </div>
       </div>
 
-      <p className="reason">{request.reason}</p>
-      <ScoreBreakdown breakdown={request.score_breakdown} score={request.score} />
+      {request.status === 'OPEN' ? (
+        <>
+          <p className="reason">{request.reason}</p>
+          <ScoreBreakdown breakdown={request.score_breakdown} score={request.score} />
+        </>
+      ) : null}
+      {request.delivery_note ? <p className="small">Delivery note: {request.delivery_note}</p> : null}
 
       <div className="tags">
         {request.is_simulated ? <span className="tag tag-sim">SIMULATED</span> : null}
@@ -37,11 +55,7 @@ export default function RequestCard({ request, rank }: { request: RankedRequest;
         {request.location_precision === 'approximate' ? <span className="tag" title="Log in as a verified volunteer to see the exact spot">~1 km location</span> : null}
       </div>
 
-      <div className="card-actions">
-        <button className="btn btn-primary" disabled title="Volunteer login and claiming arrive in Phase 3">
-          Claim (login required)
-        </button>
-      </div>
+      {actions ? <div className="card-actions">{actions}</div> : null}
     </article>
   );
 }

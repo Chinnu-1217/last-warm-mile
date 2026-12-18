@@ -10,3 +10,4 @@ coverage/
 backend/.local-data/
 .dynamodb-local/
 *.tsbuildinfo
+e2e-*.png

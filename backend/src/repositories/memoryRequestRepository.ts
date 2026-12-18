@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { AssistanceRequest, RequestStatus } from '../domain/types.js';
+import { ConflictError, NotFoundError } from '../domain/errors.js';
+import type { AssistanceRequest, Claim, RequestStatus } from '../domain/types.js';
+import { explainDeliverFailure } from './deliverRules.js';
 import type { RequestRepository } from './requestRepository.js';
 
 /**
@@ -9,6 +11,8 @@ import type { RequestRepository } from './requestRepository.js';
  */
 export class MemoryRequestRepository implements RequestRepository {
   private readonly items = new Map<string, AssistanceRequest>();
+  /** Mirrors the Claims table. */
+  readonly claims = new Map<string, Claim>();
 
   constructor(private readonly filePath?: string) {
     if (filePath && existsSync(filePath)) {
@@ -34,6 +38,29 @@ export class MemoryRequestRepository implements RequestRepository {
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
       .slice(0, max)
       .map((r) => structuredClone(r));
+  }
+
+  // JS is single-threaded and there is no await between check and set, so these are atomic.
+  async claim(id: string, volunteerId: string, at: string): Promise<AssistanceRequest> {
+    const current = this.items.get(id);
+    if (!current) throw new NotFoundError(`Request ${id} not found`);
+    if (current.status !== 'OPEN' || this.claims.has(id)) throw new ConflictError(`Request ${id} is ${current.status}, not OPEN`);
+    const updated: AssistanceRequest = { ...current, status: 'CLAIMED', claimed_by: volunteerId, claimed_at: at, updated_at: at };
+    this.items.set(id, updated);
+    this.claims.set(id, { request_id: id, volunteer_id: volunteerId, claimed_at: at });
+    this.persist();
+    return structuredClone(updated);
+  }
+
+  async deliver(id: string, volunteerId: string, at: string, note?: string): Promise<AssistanceRequest> {
+    const current = this.items.get(id) ?? null;
+    if (!current || current.status !== 'CLAIMED' || current.claimed_by !== volunteerId) throw explainDeliverFailure(id, volunteerId, current);
+    const updated: AssistanceRequest = { ...current, status: 'DELIVERED', delivered_at: at, updated_at: at, ...(note ? { delivery_note: note } : {}) };
+    this.items.set(id, updated);
+    const claim = this.claims.get(id);
+    if (claim) this.claims.set(id, { ...claim, delivered_at: at, ...(note ? { note } : {}) });
+    this.persist();
+    return structuredClone(updated);
   }
 
   private persist(): void {

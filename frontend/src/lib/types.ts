@@ -45,6 +45,10 @@ export interface RankedRequest {
   extraction_method: 'rules' | 'bedrock';
   is_simulated: boolean;
   created_at: string;
+  claimed_by?: string;
+  claimed_at?: string;
+  delivered_at?: string;
+  delivery_note?: string;
   distance_km: number | null;
   location_precision: 'exact' | 'approximate';
 }

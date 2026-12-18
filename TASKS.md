@@ -44,14 +44,21 @@ EventBridge re-ranking.
 - [ ] Budget alert documented for Bedrock
 
 ## Phase 3: Volunteer workflow
+### 3.1 Claim / deliver ✅
+- [x] `lib/auth.ts`: caller from JWT claims (`sub`, `cognito:groups`); DEV-only `x-dev-user` header (local server only, refused in Lambda)
+- [x] `POST /requests/{id}/claim`: TransactWrite (Requests `status = OPEN` condition + Claims `attribute_not_exists`); 401/403/404/409
+- [x] `POST /requests/{id}/deliver`: only the claimer (`status = CLAIMED AND claimed_by = :me`), optional note ≤ 300; 401/403/404/409
+- [x] `GET /requests?status=CLAIMED|DELIVERED&mine=1`
+- [x] Concurrency test on DynamoDB Local: 10 parallel claims → exactly 1 wins, 9 × ConflictError
+- [x] Frontend: Claim button, 409 message, My claims page (exact map link, Mark delivered + note, delivered history), DEV identity picker (dev builds only)
+- [x] SAM: ClaimRequestFunction, DeliverRequestFunction, CLAIMS_TABLE, least-privilege IAM
+- [x] Browser E2E on DynamoDB Local: `scripts/e2e/claim-flow.cjs`
+### 3.2 Real sign-in
 - [ ] Cognito user pool + app client (SAM), groups `volunteers`, `coordinators`
-- [ ] HTTP API JWT authorizer on protected routes
-- [ ] Frontend auth (hosted UI or `amazon-cognito-identity-js`; decide and log in DECISIONS)
-- [ ] `POST /volunteers` register profile; `verified=false` until a coordinator verifies
-- [ ] `POST /requests/{id}/claim`: TransactWrite: Requests update `ConditionExpression status = OPEN` + Claims put `attribute_not_exists(request_id)`; 409 on conflict; must be verified
-- [ ] `POST /requests/{id}/deliver`: only the claimer; condition `status = CLAIMED AND claimed_by = :me`; optional note
-- [ ] Volunteer "My claims" view; enable Claim button in RequestCard
-- [ ] Concurrent claim test (DynamoDB Local, `Promise.all` of 10 claims → exactly 1 succeeds)
+- [ ] HTTP API JWT authorizer on claim/deliver (+ optional on GET /requests for exact locations)
+- [ ] Frontend sign-in (decide: Cognito Hosted UI/managed login + PKCE vs. `amazon-cognito-identity-js`; log in DECISIONS), remove dev picker from the flow in prod
+- [ ] `POST /volunteers` register profile (Volunteers table: name, active, last_location); coordinator verifies = adds user to group `volunteers`
+- [ ] Optional: release a claim (CLAIMED → OPEN) by the claimer or a coordinator
 
 ## Phase 4: Voice reports
 - [ ] S3 bucket (private, SSE, 1-day lifecycle expiry as safety net), CORS for PUT

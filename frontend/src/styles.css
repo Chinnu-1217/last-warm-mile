@@ -121,3 +121,12 @@ fieldset.location { border: 0; padding: 0; margin: 0.5rem 0 0; }
   .facts div { grid-template-columns: 1fr; gap: 0.1rem; }
   .card-actions .btn { width: 100%; }
 }
+
+.dev-picker { display: flex; align-items: center; gap: 0.4rem; }
+.dev-picker select { font: inherit; font-size: 0.85rem; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 0.35rem 0.5rem; min-height: 36px; }
+.ok-box { border: 1px solid #2f6b3a; background: #13261a; border-radius: 10px; padding: 0.8rem 1rem; margin: 1rem 0; }
+.deliver { display: flex; gap: 0.5rem; flex-wrap: wrap; width: 100%; }
+.deliver input { flex: 1 1 220px; }
+.section-title { font-size: 1.15rem; margin: 2rem 0 0.6rem; }
+.history { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.4rem; }
+.history li { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 0.6rem 0.8rem; }

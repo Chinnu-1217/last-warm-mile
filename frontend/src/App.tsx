@@ -1,5 +1,7 @@
 import { NavLink, Route, Routes } from 'react-router-dom';
+import DevIdentityPicker from './components/DevIdentityPicker';
 import CoordinatorPage from './pages/CoordinatorPage';
+import MyClaimsPage from './pages/MyClaimsPage';
 import HomePage from './pages/HomePage';
 import NotFoundPage from './pages/NotFoundPage';
 import ReportPage from './pages/ReportPage';
@@ -15,14 +17,17 @@ export default function App() {
         <nav className="nav">
           <NavLink to="/report">Report</NavLink>
           <NavLink to="/requests">Volunteer</NavLink>
+          <NavLink to="/my-claims">My claims</NavLink>
           <NavLink to="/coordinator">Coordinator</NavLink>
         </nav>
+        <DevIdentityPicker />
       </header>
       <main className="content">
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/report" element={<ReportPage />} />
           <Route path="/requests" element={<RequestsPage />} />
+          <Route path="/my-claims" element={<MyClaimsPage />} />
           <Route path="/coordinator" element={<CoordinatorPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>

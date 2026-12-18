@@ -1,5 +1,7 @@
-import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBClient, TransactionCanceledException } from '@aws-sdk/client-dynamodb';
+import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
+import { ConflictError, NotFoundError } from '../domain/errors.js';
+import { explainDeliverFailure } from './deliverRules.js';
 import type { AssistanceRequest, RequestStatus } from '../domain/types.js';
 import type { RequestRepository } from './requestRepository.js';
 
@@ -23,7 +25,84 @@ export class DynamoRequestRepository implements RequestRepository {
   constructor(
     private readonly doc: DynamoDBDocumentClient,
     private readonly tableName: string,
+    /** Claims table; required for claim()/deliver(). */
+    private readonly claimsTable?: string,
   ) {}
+
+  private requireClaimsTable(): string {
+    if (!this.claimsTable) throw new Error('CLAIMS_TABLE is not configured');
+    return this.claimsTable;
+  }
+
+  async claim(id: string, volunteerId: string, at: string): Promise<AssistanceRequest> {
+    try {
+      // Both writes succeed or neither does. The Requests condition is what makes double claims impossible.
+      await this.doc.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              Update: {
+                TableName: this.tableName,
+                Key: { id },
+                UpdateExpression: 'SET #s = :claimed, claimed_by = :v, claimed_at = :at, updated_at = :at',
+                ConditionExpression: 'attribute_exists(id) AND #s = :open',
+                ExpressionAttributeNames: { '#s': 'status' },
+                ExpressionAttributeValues: { ':claimed': 'CLAIMED', ':open': 'OPEN', ':v': volunteerId, ':at': at },
+              },
+            },
+            {
+              Put: {
+                TableName: this.requireClaimsTable(),
+                Item: { request_id: id, volunteer_id: volunteerId, claimed_at: at },
+                ConditionExpression: 'attribute_not_exists(request_id)',
+              },
+            },
+          ],
+        }),
+      );
+    } catch (err) {
+      if (!(err instanceof TransactionCanceledException)) throw err;
+      const current = await this.get(id);
+      if (!current) throw new NotFoundError(`Request ${id} not found`);
+      throw new ConflictError(`Request ${id} is ${current.status}, not OPEN`);
+    }
+    return (await this.get(id))!;
+  }
+
+  async deliver(id: string, volunteerId: string, at: string, note?: string): Promise<AssistanceRequest> {
+    const noteSet = note ? ', delivery_note = :note' : '';
+    try {
+      await this.doc.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              Update: {
+                TableName: this.tableName,
+                Key: { id },
+                UpdateExpression: `SET #s = :delivered, delivered_at = :at, updated_at = :at${noteSet}`,
+                ConditionExpression: 'attribute_exists(id) AND #s = :claimed AND claimed_by = :v',
+                ExpressionAttributeNames: { '#s': 'status' },
+                ExpressionAttributeValues: { ':delivered': 'DELIVERED', ':claimed': 'CLAIMED', ':v': volunteerId, ':at': at, ...(note ? { ':note': note } : {}) },
+              },
+            },
+            {
+              Update: {
+                TableName: this.requireClaimsTable(),
+                Key: { request_id: id },
+                UpdateExpression: `SET delivered_at = :at${note ? ', note = :note' : ''}`,
+                ConditionExpression: 'attribute_exists(request_id) AND volunteer_id = :v',
+                ExpressionAttributeValues: { ':at': at, ':v': volunteerId, ...(note ? { ':note': note } : {}) },
+              },
+            },
+          ],
+        }),
+      );
+    } catch (err) {
+      if (!(err instanceof TransactionCanceledException)) throw err;
+      throw explainDeliverFailure(id, volunteerId, await this.get(id));
+    }
+    return (await this.get(id))!;
+  }
 
   async create(request: AssistanceRequest): Promise<void> {
     await this.doc.send(
@@ -61,3 +140,4 @@ export class DynamoRequestRepository implements RequestRepository {
     return items.slice(0, max);
   }
 }
+
