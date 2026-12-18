@@ -160,6 +160,9 @@ id, name, verified (BOOL, copy of group membership at last save; authorization u
 ### Claims (`ClaimsTable`): PK `request_id`
 request_id, volunteer_id, claimed_at, delivered_at, note. One claim per request (Phase 3).
 
+### Usage (`UsageTable`): PK `pk`
+Daily counters, e.g. `bedrock#2026-12-18` → `count`; TTL attribute `expires_at` (3 days). Not retained (D-032).
+
 ### Stock (`StockTable`): PK `collection_point`, SK `item`
 collection_point, item, quantity. Used from Phase 5.
 
@@ -182,7 +185,7 @@ waiting time is always current (see DECISIONS D-007). Frontend bands: ≥50 crit
 | GET | /health | none | ✅ | Liveness |
 | POST | /reports | none | ✅ | Body `{text (5–1000 chars), lat?, lon? (both or neither), people?}`. Without coordinates the place is geocoded; if impossible → **422**. 201 `{request:{id, people, need, place_text, location_source, urgency_words, score, reason, score_breakdown, temp_c, extraction_method, status, created_at}}` |
 | GET | /requests | none | ✅ | Public, always coarse. Query `status=OPEN\|CLAIMED\|DELIVERED (default OPEN)`, `mine=1` (claimed by caller; 401 if anonymous), `lat`+`lon` (for distance), `limit 1–200 (default 50)` → `{requests: RankedRequest[], generated_at}`. Anonymous: coords rounded to 2 dp (~1 km), `source_texts` empty. With JWT `sub`: exact (only reachable via `/volunteer/requests`). |
-| GET | /volunteer/requests | JWT (authorizer) | ✅ | Same handler/query as `/requests`; exact coordinates + report text (D-029) |
+| GET | /volunteer/requests | JWT (authorizer) | ✅ | Same handler/query as `/requests`; exact coordinates + report text **only for the `volunteers`/`coordinators` groups**, otherwise approximate (D-029, D-031) |
 | POST | /requests/{id}/claim | verified volunteer | ✅ | Transaction (D-027). 200 `{request}` · 401 · 403 not verified · 404 · 409 already claimed |
 | POST | /requests/{id}/deliver | the claimer | ✅ | Body `{note?: ≤300}` optional. 200 `{request}` · 401 · 403 other volunteer · 404 · 409 not CLAIMED |
 | GET | /volunteers/me | JWT (authorizer) | ✅ | `{sub, groups, verified, coordinator, profile \| null}` |
@@ -210,6 +213,8 @@ Errors: `{error: string, details?: string[]}` with 400 (validation), 404, 413, 4
 | BEDROCK_MODEL_ID | no | unset | e.g. `anthropic.claude-opus-5-5`. Unset → rules only |
 | BEDROCK_REGION | no | `AWS_REGION` | Region for the bedrock-mantle endpoint |
 | BEDROCK_TIMEOUT_MS | no | 8000 | Per-call timeout (1 retry) before rules fallback |
+| BEDROCK_DAILY_LIMIT | no | 200 | Max Bedrock calls per UTC day; ≤ 0 = never (D-032) |
+| USAGE_TABLE | in AWS when Bedrock is on | — | Daily counter table. Missing inside Lambda → Bedrock is never called |
 | CITY_VIEWBOX | no | unset | `minLon,minLat,maxLon,maxLat`; enables geocoding (bounded). Varanasi (deployed value): `82.85,25.20,83.10,25.45` |
 | CITY_NAME | no | unset | Appended to geocoding queries: `Varanasi` |
 | GEOCODER_USER_AGENT | no | generic | Nominatim User-Agent; operators should add a contact |
@@ -223,7 +228,7 @@ Errors: `{error: string, details?: string[]}` with 400 (validation), 404, 413, 4
 | VITE_COGNITO_REDIRECT_URI / VITE_COGNITO_LOGOUT_URI | Optional; default `<origin>/auth/callback` and `<origin>/` |
 
 ### SAM parameters
-`AllowedOrigin` (CORS origin; set to the Amplify domain in production), `BedrockModelId` (empty = no Bedrock), `BedrockResourceArn` (default `*`; narrow to the model ARN), `CityName`, `CityViewbox`, `GeocoderUserAgent`, `CognitoDomainPrefix` (account id appended), `AuthCallbackUrls`, `AuthLogoutUrls` (comma-separated; default localhost:5173).
+`AllowedOrigin` (CORS origin; set to the Amplify domain in production), `BedrockModelId` (empty = no Bedrock), `BedrockResourceArn` (default `*`; narrow to the model ARN), `CityName`, `CityViewbox`, `GeocoderUserAgent`, `CognitoDomainPrefix` (account id appended), `AuthCallbackUrls`, `AuthLogoutUrls` (comma-separated; default localhost:5173), `BedrockDailyLimit` (200), `ReportsRateLimit` (1 req/s), `ReportsBurstLimit` (5), `LogRetentionDays` (30).
 
 ## 9. AWS resources
 
@@ -232,13 +237,14 @@ account credentials in the dev sandbox). Planned stack: `last-warm-mile` in `ap-
 
 | Logical ID | Type | Deployed? |
 |---|---|---|
-| RequestsTable, VolunteersTable, ClaimsTable, StockTable | DynamoDB | no |
+| RequestsTable, VolunteersTable, ClaimsTable, StockTable (Retain), UsageTable (deleted with stack, TTL) | DynamoDB | no |
+| 6 × `AWS::Logs::LogGroup` (30-day retention, deleted with stack) | CloudWatch Logs | no |
 | HttpApi | API Gateway HTTP API | no |
 | HealthFunction, CreateReportFunction, ListRequestsFunction, ClaimRequestFunction, DeliverRequestFunction, VolunteersFunction | Lambda | no |
 | UserPool (Retain), UserPoolClient, UserPoolDomain, VolunteersGroup, CoordinatorsGroup; HttpApi authorizer `CognitoJwt` | Cognito | no |
 | Amplify app, S3, EventBridge, SNS | — | not defined yet |
 
-IAM: each function has only the actions it needs (`dynamodb:PutItem` on Requests + `bedrock-mantle:CreateInference` when `BedrockModelId` is set; `dynamodb:Query` on the status GSI; claim: `UpdateItem`/`GetItem` on Requests + `PutItem` on Claims; deliver: `UpdateItem`/`GetItem` on Requests + `UpdateItem` on Claims; volunteers: `GetItem`/`PutItem` on Volunteers).
+IAM: each function has only the actions it needs (`dynamodb:PutItem` on Requests + `UpdateItem` on Usage + `bedrock-mantle:CreateInference` when `BedrockModelId` is set; `dynamodb:Query` on the status GSI; claim: `UpdateItem`/`GetItem` on Requests + `PutItem` on Claims; deliver: `UpdateItem`/`GetItem` on Requests + `UpdateItem` on Claims; volunteers: `GetItem`/`PutItem` on Volunteers).
 
 ## 10. Safety and privacy rules (non-negotiable)
 

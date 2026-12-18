@@ -142,7 +142,8 @@ Phase 3.2: Cognito user pool/app client/domain/groups + `CognitoJwt` authorizer 
 
 ## ▶ The exact next task
 **First deploy and live verification of the MVP loop. Ask the owner before running `sam deploy`** (creates billable, pay-per-use resources).
-1. Owner prerequisites: AWS credentials for ap-south-1; Claude Opus 5.5 model access enabled in Bedrock.
+The pre-deploy audit is done: the owner must work through the checklist at the end of `docs/PRE_DEPLOY_AUDIT.md` first.
+1. Owner prerequisites: AWS credentials for ap-south-1; Claude Opus 5.5 model access enabled in Bedrock; Budgets alert; data-location decision; Nominatim contact in `GeocoderUserAgent`.
 2. `npm run build --workspace backend && cd infra && sam deploy --guided` (see Deploy above). Record the outputs in PROJECT_CONTEXT §9.
 3. Live checks: `GET /health`; `POST /reports` with a Hinglish Varanasi report → `extraction_method: bedrock`, `temp_c` not null, geocoding without coordinates works; check the viewbox on a map.
 4. Create two test users via the managed login page; add one to `volunteers` in the Cognito console; verify: unverified → claim 403, verified → claim 200, second volunteer → 409, `GET /requests` coarse vs `/volunteer/requests` exact, no token → 401 on authorized routes.

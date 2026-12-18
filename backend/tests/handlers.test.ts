@@ -130,8 +130,15 @@ describe('GET /requests', () => {
     await s.create(post({ text: '2 log station gate ke paas', lat: 28.64271, lon: 77.21956 }));
     const anon = JSON.parse((await s.list(event({}))).body!).requests[0];
     expect(anon).toMatchObject({ lat: 28.64, lon: 77.22, location_precision: 'approximate', source_texts: [], distance_km: null });
-    const authed = await s.list(event({ requestContext: { authorizer: { jwt: { claims: { sub: 'vol-1' } } } } } as unknown as Partial<HttpEvent>));
+    const withClaims = (claims: Record<string, string>) => event({ requestContext: { authorizer: { jwt: { claims } } } } as unknown as Partial<HttpEvent>);
+    // Signed in but NOT verified (self sign-up, no group): still approximate, no report text.
+    const unverified = JSON.parse((await s.list(withClaims({ sub: 'new-1' }))).body!).requests[0];
+    expect(unverified).toMatchObject({ lat: 28.64, location_precision: 'approximate', source_texts: [] });
+    // Verified volunteer (HTTP API passes cognito:groups as "[volunteers]"): exact.
+    const authed = await s.list(withClaims({ sub: 'vol-1', 'cognito:groups': '[volunteers]' }));
     expect(JSON.parse(authed.body!).requests[0]).toMatchObject({ lat: 28.64271, location_precision: 'exact' });
+    const coord = await s.list(withClaims({ sub: 'c-1', 'cognito:groups': '[coordinators]' }));
+    expect(JSON.parse(coord.body!).requests[0]).toMatchObject({ location_precision: 'exact' });
   });
 
   it('validates query parameters', async () => {

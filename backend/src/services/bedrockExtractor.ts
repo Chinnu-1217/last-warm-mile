@@ -84,7 +84,7 @@ export function createBedrockExtractor(opts: BedrockExtractorOptions): Extractor
     try {
       const response = await opts.client.messages.parse({
         model: opts.modelId,
-        max_tokens: 4096,
+        max_tokens: 1024, // output is a small JSON object; caps worst-case cost per call (max_tokens → rules fallback)
         system: SYSTEM_PROMPT,
         messages: [{ role: 'user', content: `<report>${text}</report>` }],
         output_config: { effort: opts.effort ?? 'low', format: zodOutputFormat(llmExtractionSchema) },

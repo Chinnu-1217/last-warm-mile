@@ -1,5 +1,5 @@
 import { formatZodError, listRequestsQuerySchema } from '../domain/validation.js';
-import { getCaller } from '../lib/auth.js';
+import { getCaller, isVerifiedVolunteer } from '../lib/auth.js';
 import { getRequestRepository } from '../lib/config.js';
 import { HttpError, json, withErrors, type HttpEvent } from '../lib/http.js';
 import { listRankedRequests, type ServiceDeps } from '../services/requestService.js';
@@ -7,7 +7,9 @@ import { listRankedRequests, type ServiceDeps } from '../services/requestService
 /**
  * GET /requests?status=OPEN&lat=..&lon=..&limit=..
  * Returns requests ranked by freshly recomputed priority score.
- * Until Cognito is wired (Phase 3), callers are anonymous → locations are approximate (~1 km).
+ * Public route: anonymous → approximate locations (~1 km), no report text.
+ * GET /volunteer/requests (JWT authorizer): exact locations ONLY for verified volunteers/coordinators
+ * (Cognito group). A signed-in but unverified user (self sign-up) still gets approximate data.
  */
 export function makeListRequestsHandler(getDeps: () => Pick<ServiceDeps, 'repo' | 'now'>) {
   return withErrors(async (event: HttpEvent) => {
@@ -23,7 +25,7 @@ export function makeListRequestsHandler(getDeps: () => Pick<ServiceDeps, 'repo' 
         status,
         limit,
         origin: lat !== undefined && lon !== undefined ? { lat, lon } : undefined,
-        exactLocation: caller !== null,
+        exactLocation: caller !== null && isVerifiedVolunteer(caller),
         claimedBy: mine ? caller!.sub : undefined,
       },
       getDeps(),

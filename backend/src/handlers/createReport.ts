@@ -3,6 +3,8 @@ import { extractWithRules } from '../domain/ruleExtractor.js';
 import { createReportSchema, formatZodError } from '../domain/validation.js';
 import { getRequestRepository } from '../lib/config.js';
 import { HttpError, json, parseJsonBody, withErrors, type HttpEvent } from '../lib/http.js';
+import { createDocumentClient } from '../repositories/dynamoRequestRepository.js';
+import { DynamoDailyBudget, MemoryDailyBudget, withDailyBudget } from '../services/bedrockBudget.js';
 import { createBedrockExtractor } from '../services/bedrockExtractor.js';
 import { createNominatimGeocoder, parseViewbox, type Geocoder } from '../services/geocoder.js';
 import { ingestReport, UnresolvableLocationError, type Extractor, type ServiceDeps } from '../services/requestService.js';
@@ -47,6 +49,8 @@ export function makeCreateReportHandler(getDeps: () => ServiceDeps) {
  * Extractor selection (PROJECT_CONTEXT.md §8):
  *   BEDROCK_MODEL_ID set   → Claude on Amazon Bedrock (bedrock-mantle), falling back to rules on any failure
  *   BEDROCK_MODEL_ID unset → rule-based extractor only
+ * Bedrock calls are capped per UTC day (BEDROCK_DAILY_LIMIT, default 200) via an atomic counter in USAGE_TABLE;
+ * past the cap, or without a counter table in AWS, extraction uses rules (cost fails closed).
  */
 function buildExtractor(): Extractor {
   const modelId = process.env.BEDROCK_MODEL_ID?.trim();
@@ -56,7 +60,14 @@ function buildExtractor(): Extractor {
     timeout: Number(process.env.BEDROCK_TIMEOUT_MS ?? 8000), // keep well inside the Lambda timeout
     maxRetries: 1,
   });
-  return createBedrockExtractor({ client, modelId });
+  const limit = Number(process.env.BEDROCK_DAILY_LIMIT ?? 200);
+  const table = process.env.USAGE_TABLE;
+  const budget = table
+    ? new DynamoDailyBudget(createDocumentClient(process.env.DYNAMODB_ENDPOINT), table, limit)
+    : process.env.AWS_LAMBDA_FUNCTION_NAME
+      ? { tryConsume: async () => false } // misconfigured in AWS: never call Bedrock unmetered
+      : new MemoryDailyBudget(limit); // local dev only
+  return withDailyBudget(createBedrockExtractor({ client, modelId }), budget);
 }
 
 /**

@@ -1,7 +1,7 @@
 /**
- * Creates the four tables in DynamoDB Local with the SAME keys/indexes as infra/template.yaml.
+ * Creates the tables in DynamoDB Local with the SAME keys/indexes as infra/template.yaml.
  * Usage:  DYNAMODB_ENDPOINT=http://localhost:8000 npx tsx scripts/create-local-tables.ts
- * Table names come from env (defaults: lwm-requests, lwm-volunteers, lwm-claims, lwm-stock).
+ * Table names come from env (defaults: lwm-requests, lwm-volunteers, lwm-claims, lwm-stock, lwm-usage).
  */
 import { CreateTableCommand, DynamoDBClient, ResourceInUseException, type CreateTableCommandInput } from '@aws-sdk/client-dynamodb';
 
@@ -44,6 +44,12 @@ export const tables: CreateTableCommandInput[] = [
     BillingMode: 'PAY_PER_REQUEST',
     AttributeDefinitions: [{ AttributeName: 'collection_point', AttributeType: 'S' }, { AttributeName: 'item', AttributeType: 'S' }],
     KeySchema: [{ AttributeName: 'collection_point', KeyType: 'HASH' }, { AttributeName: 'item', KeyType: 'RANGE' }],
+  },
+  {
+    TableName: process.env.USAGE_TABLE ?? 'lwm-usage',
+    BillingMode: 'PAY_PER_REQUEST',
+    AttributeDefinitions: [{ AttributeName: 'pk', AttributeType: 'S' }],
+    KeySchema: [{ AttributeName: 'pk', KeyType: 'HASH' }],
   },
 ];
 

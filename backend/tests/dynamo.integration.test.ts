@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AssistanceRequest } from '../src/domain/types.js';
 import { ConflictError, ForbiddenError, NotFoundError } from '../src/domain/errors.js';
 import { DynamoRequestRepository, STATUS_INDEX, createDocumentClient } from '../src/repositories/dynamoRequestRepository.js';
+import { DynamoDailyBudget } from '../src/services/bedrockBudget.js';
 
 const endpoint = process.env.DYNAMODB_ENDPOINT;
 const table = `lwm-requests-test-${Date.now()}`;
@@ -88,5 +89,41 @@ describe.skipIf(!endpoint)('DynamoRequestRepository (DynamoDB Local)', () => {
     await expect(repo.deliver('d1', 'vol-1', '2026-12-18T16:31:00Z')).rejects.toBeInstanceOf(ConflictError);
     await expect(repo.deliver('missing', 'vol-1', '2026-12-18T16:31:00Z')).rejects.toBeInstanceOf(NotFoundError);
     expect((await repo.listByStatus('DELIVERED', 10)).map((r) => r.id)).toContain('d1');
+  });
+});
+
+describe.skipIf(!endpoint)('DynamoDailyBudget (DynamoDB Local)', () => {
+  const raw = new DynamoDBClient({ endpoint, region: 'ap-south-1', credentials: { accessKeyId: 'local', secretAccessKey: 'local' } });
+  const usageTable = `lwm-usage-test-${Date.now()}`;
+  beforeAll(async () => {
+    await raw.send(new CreateTableCommand({
+      TableName: usageTable, BillingMode: 'PAY_PER_REQUEST',
+      AttributeDefinitions: [{ AttributeName: 'pk', AttributeType: 'S' }],
+      KeySchema: [{ AttributeName: 'pk', KeyType: 'HASH' }],
+    }));
+  });
+  afterAll(async () => {
+    await raw.send(new DeleteTableCommand({ TableName: usageTable }));
+  });
+
+  it('allows exactly `limit` of 10 concurrent calls per UTC day, then resets', async () => {
+    let now = new Date('2026-12-18T10:00:00Z');
+    const budget = new DynamoDailyBudget(createDocumentClient(endpoint), usageTable, 3, () => now);
+    const results = await Promise.all(Array.from({ length: 10 }, () => budget.tryConsume()));
+    expect(results.filter(Boolean)).toHaveLength(3);
+    expect(await budget.tryConsume()).toBe(false);
+    now = new Date('2026-12-19T00:00:01Z');
+    expect(await budget.tryConsume()).toBe(true);
+  });
+
+  it('limit 0 (or an invalid limit) never allows a call', async () => {
+    for (const limit of [0, Number('abc')]) {
+      expect(await new DynamoDailyBudget(createDocumentClient(endpoint), usageTable, limit).tryConsume()).toBe(false);
+    }
+  });
+
+  it('fails closed (no model call) when the table is missing', async () => {
+    const budget = new DynamoDailyBudget(createDocumentClient(endpoint), 'no-such-table', 3);
+    expect(await budget.tryConsume()).toBe(false);
   });
 });

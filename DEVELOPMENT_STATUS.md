@@ -1,6 +1,6 @@
 # DEVELOPMENT_STATUS
 
-_Last updated: 2026-12-18 · Phase 3 complete (3.2 Cognito sign-in)_
+_Last updated: 2026-12-18 · Phase 3 complete · pre-deploy audit done_
 
 ## Current phase
 **Phases 1–3: COMPLETE (code).** The MVP loop REPORT → EXTRACT → RANK → CLAIM → DELIVERED works end to end locally, and real Cognito sign-in + API Gateway JWT authorization are defined (not yet deployed). Next: **first deploy (needs the owner's go-ahead) and live verification**, then Phase 4/5.
@@ -69,6 +69,12 @@ See `TASKS.md`. Highest priority: Bedrock extraction + Nominatim (Phase 2), then
 3. A newly verified volunteer must sign out and in again (groups are read from the token). A claim can't be released yet (Phase 5).
 4. `urgency_words` are displayed but not scored (by design: the spec formula has no urgency term).
 5. Frontend `lib/types.ts` duplicates backend response types by hand: keep in sync.
+
+## Pre-deploy audit (2026-12-18)
+Full report and owner checklist: `docs/PRE_DEPLOY_AUDIT.md`. Fixed: unverified users could see exact locations (D-031);
+uncapped Bedrock spend on the public report route → daily cap, fails closed (D-032); log retention, Cognito hardening,
+deploy-script stack guard (D-033). Audit test run: `npm run check` backend 71 passed | 8 skipped, frontend 14 passed;
+DynamoDB Local 79/79; cfn-lint clean; local SAM transform OK (38 resources); claim-flow + cognito-flow E2E PASS.
 
 ## Last successful test results (2026-12-18, Phase 3.2)
 ```

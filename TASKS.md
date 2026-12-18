@@ -89,6 +89,12 @@ EventBridge re-ranking.
 - [ ] Amplify Hosting deploy (SPA rewrite rule `/<*>` → `/index.html`)
 - [ ] README architecture diagram + demo script (< 3 min)
 
+## Pre-deploy audit ✅ (2026-12-18, `docs/PRE_DEPLOY_AUDIT.md`)
+- [x] Fixed: unverified signed-in users got exact locations (D-031)
+- [x] Fixed: uncapped Bedrock cost on public POST /reports: daily cap + throttle + max_tokens 1024 (D-032)
+- [x] Log retention, Cognito Lite + deletion protection, deploy-script stack guard (D-033)
+- [x] All local tests incl. DynamoDB Local, both browser E2E, local SAM transform
+
 ## Deploy (owner approved 2026-12-18)
 - [x] `scripts/deploy.sh` (identity check + confirm, check, sam deploy, outputs → frontend/.env.local, smoke test)
 - [x] `scripts/smoke-live.mjs` (health, coarse public list, 401 on authorized routes / forged token / DEV header; `--write`: Bedrock, Open-Meteo, Nominatim)

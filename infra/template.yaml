@@ -49,6 +49,30 @@ Parameters:
     Type: CommaDelimitedList
     Default: http://localhost:5173/
     Description: Allowed sign-out redirect URLs.
+  BedrockDailyLimit:
+    Type: Number
+    Default: 200
+    MinValue: 0
+    Description: >
+      Hard cap on Bedrock extraction calls per UTC day (cost guard). Past it, reports use the rule-based
+      extractor. 200 calls ≈ $1-3/day typical, ≤ ~$5/day worst case at Opus 5.5 list prices. 0 = never call Bedrock.
+  ReportsRateLimit:
+    Type: Number
+    Default: 1
+    MinValue: 1
+    Description: >
+      Steady-state requests/second allowed on the public POST /reports route (each may call Bedrock).
+      Cost guard: caps worst-case Bedrock spend from abuse. Raise when real traffic needs it.
+  ReportsBurstLimit:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    Description: Burst allowance for POST /reports.
+  LogRetentionDays:
+    Type: Number
+    Default: 30
+    AllowedValues: [7, 14, 30, 60, 90]
+    Description: CloudWatch Logs retention for every function (log groups are deleted with the stack).
 
 Conditions:
   UseBedrock: !Not [!Equals [!Ref BedrockModelId, '']]
@@ -128,6 +152,18 @@ Resources:
         - { AttributeName: item, KeyType: RANGE }
       SSESpecification: { SSEEnabled: true }
 
+  # Daily usage counters (Bedrock cost cap). Items expire via TTL; nothing here is worth retaining.
+  UsageTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+      TimeToLiveSpecification: { AttributeName: expires_at, Enabled: true }
+      SSESpecification: { SSEEnabled: true }
+
   # ---------------------------------------------------------------- Cognito (Phase 3.2)
   # Volunteers and coordinators sign in through the hosted login page (auth code + PKCE).
   # Verification = a coordinator adds the user to the `volunteers` group (DECISIONS D-026).
@@ -137,6 +173,8 @@ Resources:
     UpdateReplacePolicy: Retain
     Properties:
       UserPoolName: last-warm-mile
+      UserPoolTier: LITE # we use only classic hosted UI + groups; Lite avoids Essentials/Plus per-MAU pricing
+      DeletionProtection: ACTIVE # also guards against accidental console deletion (users would be lost)
       UsernameAttributes: [email]
       AutoVerifiedAttributes: [email]
       AdminCreateUserConfig:
@@ -218,6 +256,11 @@ Resources:
       DefaultRouteSettings:
         ThrottlingBurstLimit: 50
         ThrottlingRateLimit: 20
+      RouteSettings:
+        # Public + calls Bedrock: much tighter cost guard than the other routes.
+        'POST /reports':
+          ThrottlingBurstLimit: !Ref ReportsBurstLimit
+          ThrottlingRateLimit: !Ref ReportsRateLimit
 
   # ---------------------------------------------------------------- Lambdas
   HealthFunction:
@@ -237,6 +280,8 @@ Resources:
         Variables:
           BEDROCK_MODEL_ID: !Ref BedrockModelId
           BEDROCK_TIMEOUT_MS: '8000'
+          BEDROCK_DAILY_LIMIT: !Ref BedrockDailyLimit
+          USAGE_TABLE: !Ref UsageTable
           CITY_NAME: !Ref CityName
           CITY_VIEWBOX: !Ref CityViewbox
           GEOCODER_USER_AGENT: !Ref GeocoderUserAgent
@@ -245,6 +290,9 @@ Resources:
             - Effect: Allow
               Action: [dynamodb:PutItem]
               Resource: !GetAtt RequestsTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:UpdateItem] # atomic daily Bedrock counter
+              Resource: !GetAtt UsageTable.Arn
         - !If
           - UseBedrock
           - Statement:
@@ -316,6 +364,27 @@ Resources:
       Events:
         Get: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /volunteers/me, Method: GET, Auth: { Authorizer: CognitoJwt } } }
         Put: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /volunteers/me, Method: PUT, Auth: { Authorizer: CognitoJwt } } }
+
+  # ---------------------------------------------------------------- Logs
+  # Explicit log groups: bounded retention and deleted with the stack (implicit ones never expire and stay behind).
+  HealthLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub '/aws/lambda/${HealthFunction}', RetentionInDays: !Ref LogRetentionDays }
+  CreateReportLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub '/aws/lambda/${CreateReportFunction}', RetentionInDays: !Ref LogRetentionDays }
+  ListRequestsLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub '/aws/lambda/${ListRequestsFunction}', RetentionInDays: !Ref LogRetentionDays }
+  ClaimRequestLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub '/aws/lambda/${ClaimRequestFunction}', RetentionInDays: !Ref LogRetentionDays }
+  DeliverRequestLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub '/aws/lambda/${DeliverRequestFunction}', RetentionInDays: !Ref LogRetentionDays }
+  VolunteersLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub '/aws/lambda/${VolunteersFunction}', RetentionInDays: !Ref LogRetentionDays }
 
 Outputs:
   ApiUrl:
