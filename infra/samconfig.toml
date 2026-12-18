@@ -6,5 +6,10 @@ region = "ap-south-1"
 capabilities = "CAPABILITY_IAM"
 resolve_s3 = true
 confirm_changeset = true
-# Owner decision 2026-12-18 (DECISIONS D-022): Claude Opus 5.5 for report extraction.
-parameter_overrides = "BedrockModelId=anthropic.claude-opus-5-5"
+# Owner decisions 2026-12-18: Claude Opus 5.5 for extraction (D-022); service city Varanasi (D-025).
+# CityViewbox = minLon,minLat,maxLon,maxLat (old city/ghats, Cantt + Junction stations, BHU, Sarnath).
+parameter_overrides = [
+  "BedrockModelId=anthropic.claude-opus-5-5",
+  "CityName=Varanasi",
+  "CityViewbox=82.85,25.20,83.10,25.45",
+]

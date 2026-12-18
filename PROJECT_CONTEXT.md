@@ -16,7 +16,7 @@ help first tonight**, then lets the nearest verified volunteer claim and deliver
 | Coordinator | Cognito group (Phase 3/5) | Sees map, volunteers and stock |
 
 **Core MVP loop (top priority):** REPORT → EXTRACT → RANK → VOLUNTEER CLAIM → DELIVERED.
-**Scope:** one city, one main need type (blankets), one working loop.
+**Scope:** one city (**Varanasi**, D-025), one main need type (blankets), one working loop.
 
 ## 2. Architecture
 
@@ -196,8 +196,8 @@ Errors: `{error: string, details?: string[]}` with 400 (validation), 404, 413, 4
 | BEDROCK_MODEL_ID | no | unset | e.g. `anthropic.claude-opus-5-5`. Unset → rules only |
 | BEDROCK_REGION | no | `AWS_REGION` | Region for the bedrock-mantle endpoint |
 | BEDROCK_TIMEOUT_MS | no | 8000 | Per-call timeout (1 retry) before rules fallback |
-| CITY_VIEWBOX | no | unset | `minLon,minLat,maxLon,maxLat`; enables geocoding (bounded). Delhi example: `76.84,28.40,77.35,28.88` |
-| CITY_NAME | no | unset | Appended to geocoding queries, e.g. `Delhi` |
+| CITY_VIEWBOX | no | unset | `minLon,minLat,maxLon,maxLat`; enables geocoding (bounded). Varanasi (deployed value): `82.85,25.20,83.10,25.45` |
+| CITY_NAME | no | unset | Appended to geocoding queries: `Varanasi` |
 | GEOCODER_USER_AGENT | no | generic | Nominatim User-Agent; operators should add a contact |
 
 ### Frontend (Vite, build-time, **public**: never put secrets here)

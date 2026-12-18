@@ -10,7 +10,7 @@ import { useGeolocation } from '../lib/useGeolocation';
 const EXAMPLES = [
   '2 log station gate ke paas, kambal nahi hai',
   'An old man shivering outside City Hospital, needs a blanket urgently',
-  'teen bachche mandir ke saamne, bahut thand hai',
+  'teen bachche Dashashwamedh ghat ke paas, bahut thand hai',
 ];
 const MAX = 1000;
 
@@ -111,8 +111,8 @@ export default function ReportPage() {
             </div>
           ) : (
             <div className="row">
-              <input aria-label="Latitude" inputMode="decimal" placeholder="Latitude e.g. 28.6427" value={manual.lat} onChange={(e) => setManual((m) => ({ ...m, lat: e.target.value }))} />
-              <input aria-label="Longitude" inputMode="decimal" placeholder="Longitude e.g. 77.2195" value={manual.lon} onChange={(e) => setManual((m) => ({ ...m, lon: e.target.value }))} />
+              <input aria-label="Latitude" inputMode="decimal" placeholder="Latitude e.g. 25.3176" value={manual.lat} onChange={(e) => setManual((m) => ({ ...m, lat: e.target.value }))} />
+              <input aria-label="Longitude" inputMode="decimal" placeholder="Longitude e.g. 82.9739" value={manual.lon} onChange={(e) => setManual((m) => ({ ...m, lon: e.target.value }))} />
             </div>
           )}
           {geo.error && !useManual ? <p className="field-error">{geo.error} You can enter coordinates instead.</p> : null}

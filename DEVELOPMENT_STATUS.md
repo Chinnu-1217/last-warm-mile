@@ -51,7 +51,7 @@ See `TASKS.md`. Highest priority: Bedrock extraction + Nominatim (Phase 2), then
 
 ## Known bugs / limitations
 1. Rule extractor is heuristic: English "do" (Hindi "two") right before a people noun counts as 2 ("what do people need" → 2). Bedrock will supersede it.
-2. Geocoding is off until the service city is configured (422 asks the reporter for a location).
+2. Geocoding needs `CITY_VIEWBOX` (set for Varanasi in the deploy config; unset in plain local dev, so local reports without coordinates get 422).
 3. Claim button is visible but disabled (Phase 3).
 4. `urgency_words` are displayed but not scored (by design: the spec formula has no urgency term).
 5. Frontend `lib/types.ts` duplicates backend response types by hand: keep in sync.
@@ -72,6 +72,6 @@ Playwright: /requests desktop + mobile, /report submit flow → OK, 0 console er
 ```
 
 ## Exact next steps
-1. (User) Choose the service city (sets `CityName`/`CityViewbox`); configure AWS credentials; enable Claude Opus 5.5 model access in Bedrock (ap-south-1); approve the first `sam deploy`.
+1. (User) Configure AWS credentials; enable Claude Opus 5.5 model access in Bedrock (ap-south-1); approve the first `sam deploy`.
 2. Phase 3.1: claim/deliver with conditional writes (HANDOFF.md "The exact next task").
 3. Phase 3.2: Cognito + JWT authorizer + sign-in UI.

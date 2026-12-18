@@ -37,7 +37,8 @@ EventBridge re-ranking.
 - [ ] Live-verify extraction quality on ~20 Hinglish samples once deployed
 - [x] Nominatim geocoding of `place_text` when no coordinates are given (`services/geocoder.ts`: city viewbox, bounded, User-Agent, ≤1 req/s queue, cache of definitive answers only)
 - [x] lat/lon optional (both-or-neither); 422 when no location can be resolved; `location_source` stored; UI handles it
-- [ ] **(User)** Choose the service city → set SAM `CityName` + `CityViewbox` (geocoding is off until then)
+- [x] Service city chosen: Varanasi (`CityName`/`CityViewbox` in `infra/samconfig.toml`, D-025)
+- [ ] Check the Varanasi viewbox on a map after deploy; widen if outer areas are needed
 - [ ] Live-verify Nominatim from AWS (blocked in dev sandbox)
 - [ ] Reporter extraction correction (edit people/need before confirming): moved to Phase 4 with transcript editing
 - [ ] Budget alert documented for Bedrock
