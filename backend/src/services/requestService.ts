@@ -4,6 +4,7 @@ import { computeScore, hoursBetween } from '../domain/scoring.js';
 import type { AssistanceRequest, ExtractedReport, RequestStatus } from '../domain/types.js';
 import type { CreateReportInput } from '../domain/validation.js';
 import type { RequestRepository } from '../repositories/requestRepository.js';
+import type { Geocoder } from './geocoder.js';
 import type { TemperatureLookup } from './weather.js';
 
 export type Extractor = (text: string) => Promise<ExtractedReport>;
@@ -12,8 +13,25 @@ export interface ServiceDeps {
   repo: RequestRepository;
   extract: Extractor;
   temperature: TemperatureLookup;
+  /** Optional: when absent (no city configured), reports without coordinates are rejected. */
+  geocode?: Geocoder;
   now?: () => Date;
   newId?: () => string;
+}
+
+/** Thrown when a report has no coordinates and its place text cannot be geocoded. Handlers map it to 422. */
+export class UnresolvableLocationError extends Error {
+  constructor(public readonly placeText: string | null) {
+    super(placeText ? `Could not find "${placeText}" on the map` : 'No location given and no place mentioned');
+  }
+}
+
+async function resolveLocation(input: CreateReportInput, extracted: ExtractedReport, deps: ServiceDeps) {
+  if (input.lat !== undefined && input.lon !== undefined) return { lat: input.lat, lon: input.lon, source: 'device' as const };
+  if (!extracted.place_text || !deps.geocode) throw new UnresolvableLocationError(extracted.place_text);
+  const point = await deps.geocode(extracted.place_text);
+  if (!point) throw new UnresolvableLocationError(extracted.place_text);
+  return { lat: point.lat, lon: point.lon, source: 'geocoded' as const };
 }
 
 /** REPORT → EXTRACT → SCORE → STORE. Duplicate merging is added in Phase 6. */
@@ -21,14 +39,16 @@ export async function ingestReport(input: CreateReportInput, deps: ServiceDeps):
   const now = (deps.now ?? (() => new Date()))();
   const extracted = await deps.extract(input.text);
   const people = input.people ?? extracted.people;
-  const tempC = await deps.temperature(input.lat, input.lon);
+  const location = await resolveLocation(input, extracted, deps);
+  const tempC = await deps.temperature(location.lat, location.lon);
   const scored = computeScore({ tempC, people, hoursWaiting: 0, independentReports: 0 });
   const iso = now.toISOString();
 
   const request: AssistanceRequest = {
     id: (deps.newId ?? randomUUID)(),
-    lat: input.lat,
-    lon: input.lon,
+    lat: location.lat,
+    lon: location.lon,
+    location_source: location.source,
     people,
     need: extracted.need,
     place_text: extracted.place_text,

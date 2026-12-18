@@ -11,6 +11,7 @@ export type NeedType = (typeof NEED_TYPES)[number];
 
 /** How the structured fields were produced. 'rules' = local heuristic, 'bedrock' = Amazon Bedrock LLM. */
 export type ExtractionMethod = 'rules' | 'bedrock';
+export type LocationSource = 'device' | 'geocoded';
 
 export interface ScoreBreakdown {
   temp_weight: number;
@@ -23,6 +24,8 @@ export interface AssistanceRequest {
   id: string;
   lat: number;
   lon: number;
+  /** 'device' = reporter's GPS / entered coordinates; 'geocoded' = derived from place_text via Nominatim (less precise). */
+  location_source: LocationSource;
   people: number;
   need: NeedType;
   /** Free-text place description extracted from the report, e.g. "station gate". */

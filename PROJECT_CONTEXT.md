@@ -37,7 +37,7 @@ help first tonight**, then lets the nearest verified volunteer claim and deliver
         |
         +--> extraction: Claude on Bedrock (if BEDROCK_MODEL_ID) → falls back to rule-based extractor
         +--> Open-Meteo: temperature at lat/lon (exists now)
-        +--> Nominatim geocoding of place text (Phase 2)
+        +--> Nominatim geocoding of place text when no coordinates (if CITY_VIEWBOX)
         +--> duplicate merge ≈150 m / 2 h (Phase 6)
         +--> DynamoDB
                   ^
@@ -58,7 +58,7 @@ help first tonight**, then lets the nearest verified volunteer claim and deliver
 | Validation | zod 4 | ✅ |
 | AI extraction | Claude in Amazon Bedrock (`bedrock-mantle`) via `@anthropic-ai/bedrock-sdk`, structured outputs | ✅ code + tests; enabled by `BEDROCK_MODEL_ID`; not live-verified (needs AWS) |
 | Weather | Open-Meteo (free, no key) | ✅ code; live call not verifiable in dev sandbox |
-| Geocoding | OSM Nominatim | ⏳ Phase 2 |
+| Geocoding | OSM Nominatim, bounded to the city viewbox | ✅ code + tests; enabled by `CITY_VIEWBOX`; not live-verified |
 | Auth | Amazon Cognito | ⏳ Phase 3 |
 | Voice | S3 pre-signed upload + Amazon Transcribe | ⏳ Phase 4 |
 | Maps | Leaflet + OpenStreetMap tiles | ⏳ Phase 5 |
@@ -89,6 +89,7 @@ last-warm-mile/
 │   │   ├── services/
 │   │   │   ├── requestService.ts # ingestReport(), rescore(), listRankedRequests()
 │   │   │   ├── bedrockExtractor.ts # Claude on Bedrock structured extraction, rules fallback (never throws)
+│   │   │   ├── geocoder.ts       # Nominatim, city-bounded, 1 req/s, cache (null on failure)
 │   │   │   └── weather.ts        # Open-Meteo client (null on failure)
 │   │   ├── handlers/            # one file = one Lambda (export `handler`, plus `make…Handler` for DI/tests)
 │   │   │   ├── createReport.ts  # POST /reports
@@ -127,6 +128,7 @@ GSI `status-created_at-index`: PK `status`, SK `created_at`, projection ALL.
 |---|---|---|
 | id | S | UUID |
 | lat, lon | N | Exact location (only shown to authenticated callers) |
+| location_source | S | `device` (GPS/entered) or `geocoded` (from place_text; less precise). Absent on pre-2.2 items |
 | people | N | 1–50 |
 | need | S | blanket, food, medicine, shelter, clothing, other |
 | place_text | S/null | e.g. "station gate" |
@@ -169,7 +171,7 @@ waiting time is always current (see DECISIONS D-007). Frontend bands: ≥50 crit
 | Method | Path | Auth | Status | Description |
 |---|---|---|---|---|
 | GET | /health | none | ✅ | Liveness |
-| POST | /reports | none | ✅ | Body `{text (5–1000 chars), lat, lon, people?}` → 201 `{request:{id, people, need, place_text, urgency_words, score, reason, score_breakdown, temp_c, extraction_method, status, created_at}}` |
+| POST | /reports | none | ✅ | Body `{text (5–1000 chars), lat?, lon? (both or neither), people?}`. Without coordinates the place is geocoded; if impossible → **422**. 201 `{request:{id, people, need, place_text, location_source, urgency_words, score, reason, score_breakdown, temp_c, extraction_method, status, created_at}}` |
 | GET | /requests | optional JWT | ✅ | Query `status=OPEN\|CLAIMED\|DELIVERED (default OPEN)`, `lat`+`lon` (for distance), `limit 1–200 (default 50)` → `{requests: RankedRequest[], generated_at}`. Anonymous: coords rounded to 2 dp (~1 km), `source_texts` empty. With JWT `sub`: exact. |
 | POST | /requests/{id}/claim | volunteer JWT | ⏳ P3 | Conditional update `status = OPEN` |
 | POST | /requests/{id}/deliver | volunteer JWT | ⏳ P3 | Only the claimer |
@@ -177,7 +179,7 @@ waiting time is always current (see DECISIONS D-007). Frontend bands: ≥50 crit
 | POST | /uploads/voice | none | ⏳ P4 | Pre-signed S3 URL |
 | GET/PUT | /stock | coordinator | ⏳ P5 | Stock panel |
 
-Errors: `{error: string, details?: string[]}` with 400 (validation), 404, 413, 500 (no internals leaked).
+Errors: `{error: string, details?: string[]}` with 400 (validation), 404, 413, 422 (location could not be resolved), 500 (no internals leaked).
 
 ## 8. Environment variables
 
@@ -194,6 +196,9 @@ Errors: `{error: string, details?: string[]}` with 400 (validation), 404, 413, 5
 | BEDROCK_MODEL_ID | no | unset | e.g. `anthropic.claude-opus-5-5`. Unset → rules only |
 | BEDROCK_REGION | no | `AWS_REGION` | Region for the bedrock-mantle endpoint |
 | BEDROCK_TIMEOUT_MS | no | 8000 | Per-call timeout (1 retry) before rules fallback |
+| CITY_VIEWBOX | no | unset | `minLon,minLat,maxLon,maxLat`; enables geocoding (bounded). Delhi example: `76.84,28.40,77.35,28.88` |
+| CITY_NAME | no | unset | Appended to geocoding queries, e.g. `Delhi` |
+| GEOCODER_USER_AGENT | no | generic | Nominatim User-Agent; operators should add a contact |
 
 ### Frontend (Vite, build-time, **public**: never put secrets here)
 | Var | Purpose |
@@ -201,7 +206,7 @@ Errors: `{error: string, details?: string[]}` with 400 (validation), 404, 413, 5
 | VITE_API_BASE_URL | API Gateway base URL (SAM output `ApiUrl`). Unset in dev → `/api` proxy |
 
 ### SAM parameters
-`AllowedOrigin` (CORS origin; set to the Amplify domain in production), `BedrockModelId` (empty = no Bedrock), `BedrockResourceArn` (default `*`; narrow to the model ARN).
+`AllowedOrigin` (CORS origin; set to the Amplify domain in production), `BedrockModelId` (empty = no Bedrock), `BedrockResourceArn` (default `*`; narrow to the model ARN), `CityName`, `CityViewbox`, `GeocoderUserAgent`.
 
 ## 9. AWS resources
 

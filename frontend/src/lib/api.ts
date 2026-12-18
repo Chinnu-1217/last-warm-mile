@@ -20,7 +20,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
-export function submitReport(input: { text: string; lat: number; lon: number; people?: number }): Promise<{ request: CreatedReport }> {
+export function submitReport(input: { text: string; lat?: number; lon?: number; people?: number }): Promise<{ request: CreatedReport }> {
   return request('/reports', { method: 'POST', body: JSON.stringify(input) });
 }
 

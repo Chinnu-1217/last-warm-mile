@@ -4,7 +4,7 @@
 > Then **verify the code matches this file** (step 0 below) before changing anything. If the source code disagrees
 > with this document, the code wins: update the docs first, then continue.
 
-_Last updated: 2026-12-18 · Last completed: Phase 2.1 (Bedrock extraction)_
+_Last updated: 2026-12-18 · Last completed: Phase 2.2 (Nominatim geocoding)_
 
 ## Project objective
 Turn unstructured Hindi, English or Hinglish reports about people out in the cold into **ranked, explainable assistance
@@ -23,8 +23,9 @@ S3; SNS; EventBridge; Leaflet/OSM; Nominatim; Open-Meteo.
 | SAM template (tables, API, 3 Lambdas, IAM) | ✅ cfn-lint clean, **not deployed** |
 | Frontend: Home, Report, Volunteer list, Coordinator placeholder | ✅ |
 | Bedrock extraction (Claude on bedrock-mantle, rules fallback) | ✅ tested with fake client + bundle smoke test; **not live-verified** |
-| Nominatim geocoding | ❌ next |
-| Cognito, claim, deliver | ❌ |
+| Nominatim geocoding (optional lat/lon, 422) | ✅ tested; **not live-verified**; off until a city is configured |
+| Claim / deliver (conditional writes) | ❌ **next** |
+| Cognito auth | ❌ |
 | Voice (S3 + Transcribe) | ❌ |
 | Map, coordinator dashboard, stock | ❌ |
 | Duplicates, EventBridge, SNS | ❌ |
@@ -39,14 +40,15 @@ Because the repo is public: never commit `.env` files, AWS account IDs/keys, or 
 git clone https://github.com/Chinnu-1217/last-warm-mile && cd last-warm-mile
 git log --oneline | head -5          # last commit should mention the phase in "Last completed task"
 npm install
-npm run check                        # expect: backend 39 passed | 2 skipped, frontend 3 passed, builds OK
-ls backend/src/handlers backend/src/services   # handlers: createReport health listRequests; services: bedrockExtractor requestService weather
+npm run check                        # expect: backend 52 passed | 2 skipped, frontend 3 passed, builds OK
+ls backend/src/handlers backend/src/services   # handlers: createReport health listRequests; services: bedrockExtractor geocoder requestService weather
 grep -n "\[~\]\|\[!\]" TASKS.md      # anything in progress or blocked?
 ```
 If a file listed below is missing, or `npm run check` fails, fix that **before** starting new work, and record it in
 DEVELOPMENT_STATUS.md.
 
 ## Files created in Phase 1 (all new)
+Phase 2.2 added: `backend/src/services/geocoder.ts`, `backend/tests/geocoder.test.ts`; modified domain/types + validation, requestService (resolveLocation, UnresolvableLocationError), createReport handler (422), SAM city params, frontend ReportPage/RequestCard/types/api.
 Phase 2.1 added: `backend/src/services/bedrockExtractor.ts`, `backend/tests/bedrockExtractor.test.ts`; modified `backend/src/handlers/createReport.ts`, `backend/scripts/build.mjs` (bundle all deps), `infra/template.yaml` (Bedrock params/IAM), docs.
 
 ```
@@ -112,26 +114,30 @@ cd infra && sam deploy --guided   # samconfig.toml already sets BedrockModelId=a
 ```
 
 ## Known errors / unresolved issues
-- Bedrock extraction is not live-verified: no AWS account in the dev sandbox. A bundled-Lambda smoke test reached the endpoint and got 401 (dummy credentials) → correctly fell back to rules.
-- `BedrockResourceArn` defaults to `*` (only `bedrock-mantle:CreateInference` is granted). Narrow it to the model ARN once confirmed in the console.
-- Open-Meteo could not be reached from the dev sandbox, so the live call is unverified; the failure path is tested.
+- Not live-verified (no AWS / blocked hosts in the dev sandbox): Bedrock extraction, Nominatim, Open-Meteo. All failure paths are tested and degrade gracefully.
+- Geocoding is OFF until the owner picks the city (`CityName`, `CityViewbox` SAM parameters).
+- `BedrockResourceArn` defaults to `*` (only `bedrock-mantle:CreateInference`). Narrow it once the model ARN is confirmed.
 - Rule extractor edge case: English "do" + people noun → 2 (Bedrock path avoids it).
-- POST /reports requires lat/lon until geocoding exists.
+- Old local/dev items have no `location_source` (frontend treats it as optional).
 
 ## Last completed task
-Phase 2.1: Bedrock structured extraction (`services/bedrockExtractor.ts`) wired into `createReport` behind `BEDROCK_MODEL_ID`, SAM parameters + conditional IAM, tests. All checks green.
+Phase 2.2: Nominatim geocoding (`services/geocoder.ts`), optional coordinates with 422 fallback, `location_source`, SAM city parameters, UI updates. All checks green; UI 422 flow verified in Playwright.
 
 ## ▶ The exact next task
-**Phase 2.2: Nominatim geocoding so reporters can submit without coordinates.**
-1. Create `backend/src/services/geocoder.ts`: `createNominatimGeocoder({ fetchImpl?, baseUrl?, userAgent, viewbox?, timeoutMs? })` returning `(placeText: string) => Promise<{lat, lon, display_name} | null>`.
-   - `GET https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=in&q=<place>` plus `viewbox=<minLon,maxLat,maxLon,minLat>&bounded=1` from env `CITY_VIEWBOX` (one city, D-002).
-   - Policy: a descriptive `User-Agent` (`LastWarmMile/0.1 (+https://github.com/Chinnu-1217/last-warm-mile)`), never personal data; ≤ 1 request/second (module-level throttle); 3 s timeout; null on any failure; small in-memory LRU cache per Lambda container.
-2. `createReportSchema`: make `lat`/`lon` optional but require both-or-neither. In `ingestReport`, if no coordinates: geocode `extracted.place_text`; if that fails return **422** `{error: "Could not find this place. Please share your location or drop a pin."}`. Store `location_source: 'device' | 'geocoded'` on the request.
-3. Tests with a fake fetch: success, empty result, HTTP 429/500, timeout, throttle spacing, both-or-neither validation, 422 path.
-4. Frontend ReportPage: allow submitting without location ("We'll try to find the place from your description"); show the 422 message nicely.
-5. Update docs (PROJECT_CONTEXT §5/§7/§8, TASKS, DEVELOPMENT_STATUS, this file) and commit + push to `main`.
+**Phase 3.1: claim and deliver with DynamoDB conditional writes (core MVP loop).** Build the backend first with a pluggable identity, then add Cognito in 3.2.
+1. `backend/src/lib/auth.ts`: `getCaller(event) → { sub, groups: string[] } | null` from `event.requestContext.authorizer.jwt.claims` (`sub`, `cognito:groups`). Local server: accept header `x-dev-user: <sub>[,group]` **only when `STORAGE_MODE=memory`** (never in Lambda), clearly labelled DEV ONLY.
+2. Extend `RequestRepository` with:
+   - `claim(id, volunteerId, at)`: Dynamo `TransactWriteItems`: (a) Update Requests `SET #s = :claimed, claimed_by = :v, claimed_at = :at, updated_at = :at` with `ConditionExpression: #s = :open`; (b) Put Claims `{request_id, volunteer_id, claimed_at}` with `attribute_not_exists(request_id)`. A `TransactionCanceledException` with `ConditionalCheckFailed` → domain `ConflictError`.
+   - `deliver(id, volunteerId, at, note?)`: Update Requests `SET #s = :delivered, delivered_at` with condition `#s = :claimed AND claimed_by = :v`; Update Claims `delivered_at`, `note` (transaction).
+   - Memory adapter: same semantics (synchronous check-and-set).
+   - Add `CLAIMS_TABLE` env + SAM env var; IAM: `dynamodb:UpdateItem` on Requests, `dynamodb:PutItem`/`UpdateItem` on Claims (TransactWriteItems needs the per-item actions).
+3. Handlers: `POST /requests/{id}/claim` (409 if already claimed, 404 if missing, 401 if no caller), `POST /requests/{id}/deliver` body `{note?: string ≤ 300}` (403 if not the claimer, 409 if not CLAIMED). `GET /requests?status=CLAIMED&mine=1` for "my claims". Add routes to `local/server.ts` (path params) and SAM.
+4. Volunteers must be `verified` to claim. Until Cognito/registration exists (3.2), treat callers in group `volunteers` as verified; document it.
+5. Tests: unit (memory) + **DynamoDB Local concurrency test**: 10 parallel claims on one request → exactly 1 success, 9 × 409.
+6. Frontend: enable the Claim button when "signed in" (temporary dev identity picker in local mode only), "My claims" list, Delivered button with an optional note.
+7. Update docs; commit + push to `main`.
 
-Then Phase 2.3: reporter correction of extracted fields; then Phase 3 (Cognito + claim/deliver: the core MVP loop).
+Then Phase 3.2: Cognito user pool + HTTP API JWT authorizer + frontend sign-in, replacing the dev identity.
 
 ## Rules for avoiding duplicate implementation
 - **Search before creating:** `grep -rn "<thing>" backend/src frontend/src`. Extend existing modules instead of adding parallel ones.

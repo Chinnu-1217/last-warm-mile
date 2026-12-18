@@ -32,15 +32,17 @@ export default function ReportPage() {
   })();
   const coords = useManual ? manualCoords : geo.coords;
   const textOk = text.trim().length >= 5 && text.length <= MAX;
-  const canSubmit = textOk && coords !== null && !submitting;
+  // Location is optional: without it the server looks up the place named in the report (Phase 2.2).
+  const manualInvalid = useManual && (manual.lat !== '' || manual.lon !== '') && manualCoords === null;
+  const canSubmit = textOk && !manualInvalid && !submitting;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!canSubmit || !coords) return;
+    if (!canSubmit) return;
     setSubmitting(true);
     setError(null);
     try {
-      const { request } = await submitReport({ text: text.trim(), lat: coords.lat, lon: coords.lon });
+      const { request } = await submitReport({ text: text.trim(), ...(coords ?? {}) });
       setResult(request);
     } catch (err) {
       setError(err instanceof ApiError ? err : new ApiError(0, 'Unexpected error'));
@@ -57,7 +59,8 @@ export default function ReportPage() {
         <dl className="facts">
           <div><dt>Need</dt><dd>{NEED_LABEL[result.need]}</dd></div>
           <div><dt>People</dt><dd>{result.people}</dd></div>
-          <div><dt>Place</dt><dd>{result.place_text ?? <span className="muted">not mentioned (map location used)</span>}</dd></div>
+          <div><dt>Place</dt><dd>{result.place_text ?? <span className="muted">not mentioned</span>}</dd></div>
+          <div><dt>Location</dt><dd>{result.location_source === 'geocoded' ? 'found from the place name (approximate)' : 'from your device / coordinates'}</dd></div>
           <div><dt>Temperature</dt><dd>{result.temp_c === null ? <span className="muted">unavailable</span> : `${result.temp_c.toFixed(1)}°C`}</dd></div>
           <div><dt>Priority</dt><dd><strong>{Math.round(result.score)}</strong> · {result.reason}</dd></div>
         </dl>
@@ -97,7 +100,7 @@ export default function ReportPage() {
         </div>
 
         <fieldset className="location">
-          <legend className="label">Where?</legend>
+          <legend className="label">Where? <span className="muted small">(recommended)</span></legend>
           {!useManual ? (
             <div className="row">
               <button type="button" className="btn btn-ghost" onClick={geo.locate} disabled={geo.status === 'locating'}>
@@ -116,19 +119,27 @@ export default function ReportPage() {
           <button type="button" className="link-btn small" onClick={() => setUseManual((v) => !v)}>
             {useManual ? 'Use my device location instead' : 'Enter coordinates manually'}
           </button>
-          <p className="muted small">A map pin picker is planned for Phase 5.</p>
+          {manualInvalid ? <p className="field-error">Enter a valid latitude (−90 to 90) and longitude (−180 to 180).</p> : null}
+          <p className="muted small">
+            No location? We'll try to find the place you describe (e.g. "station gate"). Sharing your location is more accurate.
+            A map pin picker is planned for Phase 5.
+          </p>
         </fieldset>
 
         {error ? (
           <ErrorBox title={error.message}>
-            {error.details.length ? <ul>{error.details.map((d) => <li key={d}>{d}</li>)}</ul> : null}
+            {error.status === 422 ? (
+              <p>Tap “Use my current location” or enter coordinates, then send again. Your text is kept.</p>
+            ) : error.details.length ? (
+              <ul>{error.details.map((d) => <li key={d}>{d}</li>)}</ul>
+            ) : null}
           </ErrorBox>
         ) : null}
 
         <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={!canSubmit}>
           {submitting ? 'Sending…' : 'Send report'}
         </button>
-        {!coords ? <p className="muted small center">Add a location to send the report.</p> : null}
+        {!coords && textOk ? <p className="muted small center">No location added: we'll look up the place named in your report.</p> : null}
       </form>
     </section>
   );

@@ -4,7 +4,8 @@ import { createReportSchema, formatZodError } from '../domain/validation.js';
 import { getRequestRepository } from '../lib/config.js';
 import { HttpError, json, parseJsonBody, withErrors, type HttpEvent } from '../lib/http.js';
 import { createBedrockExtractor } from '../services/bedrockExtractor.js';
-import { ingestReport, type Extractor, type ServiceDeps } from '../services/requestService.js';
+import { createNominatimGeocoder, parseViewbox, type Geocoder } from '../services/geocoder.js';
+import { ingestReport, UnresolvableLocationError, type Extractor, type ServiceDeps } from '../services/requestService.js';
 import { createOpenMeteoLookup } from '../services/weather.js';
 
 /** POST /reports: public (no login). Typed report → extracted, scored, stored request. */
@@ -12,7 +13,15 @@ export function makeCreateReportHandler(getDeps: () => ServiceDeps) {
   return withErrors(async (event: HttpEvent) => {
     const parsed = createReportSchema.safeParse(parseJsonBody(event));
     if (!parsed.success) throw new HttpError(400, 'Invalid report', formatZodError(parsed.error));
-    const request = await ingestReport(parsed.data, getDeps());
+    let request;
+    try {
+      request = await ingestReport(parsed.data, getDeps());
+    } catch (err) {
+      if (err instanceof UnresolvableLocationError) {
+        throw new HttpError(422, 'Could not find this place. Please share your location or enter coordinates.', [err.message]);
+      }
+      throw err;
+    }
     // Reporter gets the extraction back so they can see what was understood. No other requests are exposed.
     return json(201, {
       request: {
@@ -20,6 +29,7 @@ export function makeCreateReportHandler(getDeps: () => ServiceDeps) {
         people: request.people,
         need: request.need,
         place_text: request.place_text,
+        location_source: request.location_source,
         urgency_words: request.urgency_words,
         score: request.score,
         reason: request.reason,
@@ -49,11 +59,31 @@ function buildExtractor(): Extractor {
   return createBedrockExtractor({ client, modelId });
 }
 
+/**
+ * Geocoding is enabled only when CITY_VIEWBOX ("minLon,minLat,maxLon,maxLat") is set: search is always
+ * bounded to the service city (DECISIONS D-023). CITY_NAME and GEOCODER_USER_AGENT are optional.
+ */
+function buildGeocoder(): Geocoder | undefined {
+  const viewbox = process.env.CITY_VIEWBOX;
+  if (!viewbox) return undefined;
+  if (!parseViewbox(viewbox)) {
+    console.error(JSON.stringify({ msg: 'CITY_VIEWBOX is invalid; geocoding disabled', viewbox }));
+    return undefined;
+  }
+  return createNominatimGeocoder({
+    viewbox,
+    cityName: process.env.CITY_NAME || undefined,
+    userAgent: process.env.GEOCODER_USER_AGENT || undefined,
+  });
+}
+
 const temperature = createOpenMeteoLookup();
 const extract = buildExtractor();
+const geocode = buildGeocoder();
 
 export const handler = makeCreateReportHandler(() => ({
   repo: getRequestRepository(),
   extract,
   temperature,
+  geocode,
 }));

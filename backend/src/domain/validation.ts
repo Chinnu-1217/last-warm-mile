@@ -3,17 +3,20 @@ import { REQUEST_STATUSES } from './types.js';
 
 export const MAX_REPORT_LENGTH = 1000;
 
-export const createReportSchema = z.object({
+export const createReportSchema = z
+  .object({
   text: z
     .string()
     .trim()
     .min(5, 'Report text must be at least 5 characters')
     .max(MAX_REPORT_LENGTH, `Report text must be at most ${MAX_REPORT_LENGTH} characters`),
-  lat: z.number().min(-90).max(90),
-  lon: z.number().min(-180).max(180),
+  /** Optional: without coordinates the place mentioned in the text is geocoded (Phase 2.2). */
+  lat: z.number().min(-90).max(90).optional(),
+  lon: z.number().min(-180).max(180).optional(),
   /** Optional override when the reporter corrects the people count in the UI. */
   people: z.number().int().min(1).max(50).optional(),
-});
+  })
+  .refine((v) => (v.lat === undefined) === (v.lon === undefined), { message: 'lat and lon must be given together', path: ['lat'] });
 export type CreateReportInput = z.infer<typeof createReportSchema>;
 
 export const listRequestsQuerySchema = z.object({

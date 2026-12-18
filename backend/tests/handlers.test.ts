@@ -11,7 +11,7 @@ function event(partial: Partial<HttpEvent>): HttpEvent {
   return { requestContext: {}, headers: {}, ...partial } as unknown as HttpEvent;
 }
 
-function setup(opts: { temp?: number | null; now?: Date } = {}) {
+function setup(opts: { temp?: number | null; now?: Date; geocode?: ServiceDeps['geocode'] } = {}) {
   const repo = new MemoryRequestRepository();
   let clock = opts.now ?? new Date('2026-12-18T20:00:00Z');
   let n = 0;
@@ -19,6 +19,7 @@ function setup(opts: { temp?: number | null; now?: Date } = {}) {
     repo,
     extract: async (t) => extractWithRules(t),
     temperature: async () => (opts.temp === undefined ? 4 : opts.temp),
+    geocode: opts.geocode,
     now: () => clock,
     newId: () => `req-${++n}`,
   };
@@ -61,12 +62,39 @@ describe('POST /reports', () => {
     ['not json', 400, 'Request body must be valid JSON'],
     [JSON.stringify({ text: 'hi', lat: 28.6, lon: 77.2 }), 400, 'Invalid report'],
     [JSON.stringify({ text: 'two people cold', lat: 120, lon: 77.2 }), 400, 'Invalid report'],
-    [JSON.stringify({ text: 'two people cold' }), 400, 'Invalid report'],
+    [JSON.stringify({ text: 'two people cold', lat: 28.6 }), 400, 'Invalid report'],
   ])('rejects bad input %#', async (body, status, error) => {
     const { create } = setup();
     const res = await create(event({ body }));
     expect(res.statusCode).toBe(status);
     expect(JSON.parse(res.body!).error).toBe(error);
+  });
+
+  it('records device coordinates as location_source=device', async () => {
+    const { create, repo } = setup();
+    await create(post({ text: '2 log station gate ke paas', lat: 28.6, lon: 77.2 }));
+    expect((await repo.get('req-1'))?.location_source).toBe('device');
+  });
+
+  it('geocodes the extracted place when no coordinates are given', async () => {
+    const geocode = async (place: string) => (place === 'station gate' ? { lat: 28.6427, lon: 77.2195, display_name: 'x' } : null);
+    const { create, repo } = setup({ geocode });
+    const res = await create(post({ text: '2 log station gate ke paas, kambal nahi hai' }));
+    expect(res.statusCode).toBe(201);
+    expect(JSON.parse(res.body!).request.location_source).toBe('geocoded');
+    expect(await repo.get('req-1')).toMatchObject({ lat: 28.6427, lon: 77.2195, location_source: 'geocoded' });
+  });
+
+  it.each([
+    ['place not found', async () => null, '2 log station gate ke paas'],
+    ['no place mentioned', async () => ({ lat: 1, lon: 1, display_name: '' }), 'two people very cold tonight'],
+    ['geocoding not configured', undefined, '2 log station gate ke paas'],
+  ] as Array<[string, ServiceDeps['geocode'], string]>)('returns 422 without coordinates when %s', async (_n, geocode, text) => {
+    const { create, repo } = setup({ geocode });
+    const res = await create(post({ text }));
+    expect(res.statusCode).toBe(422);
+    expect(JSON.parse(res.body!).error).toMatch(/Could not find this place/);
+    expect(await repo.listByStatus('OPEN', 10)).toEqual([]);
   });
 
   it('returns 500 without leaking internals when storage fails', async () => {

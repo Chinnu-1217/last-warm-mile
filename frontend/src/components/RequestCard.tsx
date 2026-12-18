@@ -33,6 +33,7 @@ export default function RequestCard({ request, rank }: { request: RankedRequest;
         {request.reports_count > 1 ? <span className="tag">{request.reports_count} reports</span> : null}
         {request.urgency_words.map((w) => <span key={w} className="tag tag-urgent">{w}</span>)}
         <span className="tag" title="How the report was understood">{request.extraction_method === 'bedrock' ? 'AI extracted' : 'rule extracted'}</span>
+        {request.location_source === 'geocoded' ? <span className="tag" title="Location was found from the place name in the report, not GPS">location from place name</span> : null}
         {request.location_precision === 'approximate' ? <span className="tag" title="Log in as a verified volunteer to see the exact spot">~1 km location</span> : null}
       </div>
 

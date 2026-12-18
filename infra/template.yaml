@@ -22,6 +22,21 @@ Parameters:
       Resource for bedrock-mantle:CreateInference. Narrow this to the model ARN shown in the Bedrock console
       once confirmed (TASKS.md Phase 2). '*' still only grants inference, nothing else.
 
+  CityName:
+    Type: String
+    Default: ''
+    Description: Service city appended to geocoding queries, e.g. Delhi.
+  CityViewbox:
+    Type: String
+    Default: ''
+    Description: >
+      Bounding box "minLon,minLat,maxLon,maxLat" of the service city. Empty = geocoding disabled
+      (reports must then include coordinates). Example Delhi NCT: 76.84,28.40,77.35,28.88
+  GeocoderUserAgent:
+    Type: String
+    Default: ''
+    Description: User-Agent for Nominatim (their policy asks for an identifying app name + contact). Empty = generic default.
+
 Conditions:
   UseBedrock: !Not [!Equals [!Ref BedrockModelId, '']]
 
@@ -129,6 +144,9 @@ Resources:
         Variables:
           BEDROCK_MODEL_ID: !Ref BedrockModelId
           BEDROCK_TIMEOUT_MS: '8000'
+          CITY_NAME: !Ref CityName
+          CITY_VIEWBOX: !Ref CityViewbox
+          GEOCODER_USER_AGENT: !Ref GeocoderUserAgent
       Policies:
         - Statement:
             - Effect: Allow

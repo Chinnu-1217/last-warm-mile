@@ -35,9 +35,11 @@ EventBridge re-ranking.
 - [ ] **(User)** Enable Claude Opus 5.5 model access in the Bedrock console (ap-south-1) and approve the first deploy
 - [ ] Narrow `BedrockResourceArn` from `*` to the model ARN once confirmed in the console / IAM docs
 - [ ] Live-verify extraction quality on ~20 Hinglish samples once deployed
-- [ ] Nominatim geocoding of `place_text` when no coordinates are given (bounded to the configured city; User-Agent; ≤1 req/s; cache)
-- [ ] Make lat/lon optional in `createReportSchema` when geocoding succeeds; return 422 if no location can be resolved
-- [ ] Reporter transcript/extraction correction (edit people/need before confirming)
+- [x] Nominatim geocoding of `place_text` when no coordinates are given (`services/geocoder.ts`: city viewbox, bounded, User-Agent, ≤1 req/s queue, cache of definitive answers only)
+- [x] lat/lon optional (both-or-neither); 422 when no location can be resolved; `location_source` stored; UI handles it
+- [ ] **(User)** Choose the service city → set SAM `CityName` + `CityViewbox` (geocoding is off until then)
+- [ ] Live-verify Nominatim from AWS (blocked in dev sandbox)
+- [ ] Reporter extraction correction (edit people/need before confirming): moved to Phase 4 with transcript editing
 - [ ] Budget alert documented for Bedrock
 
 ## Phase 3: Volunteer workflow

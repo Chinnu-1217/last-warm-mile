@@ -12,7 +12,7 @@ const table = `lwm-requests-test-${Date.now()}`;
 
 function req(id: string, status: AssistanceRequest['status'], created_at: string): AssistanceRequest {
   return {
-    id, lat: 28.6, lon: 77.2, people: 2, need: 'blanket', place_text: 'gate', status, reports_count: 1, score: 30,
+    id, lat: 28.6, lon: 77.2, location_source: 'device', people: 2, need: 'blanket', place_text: 'gate', status, reports_count: 1, score: 30,
     reason: 'r', score_breakdown: { temp_weight: 24, people_weight: 6, wait_weight: 0, confidence_bonus: 0 },
     temp_c: 4, urgency_words: [], source_texts: ['t'], extraction_method: 'rules', is_simulated: false, created_at, updated_at: created_at,
   };

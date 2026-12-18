@@ -14,6 +14,7 @@ export interface CreatedReport {
   people: number;
   need: NeedType;
   place_text: string | null;
+  location_source: 'device' | 'geocoded';
   urgency_words: string[];
   score: number;
   reason: string;
@@ -28,6 +29,8 @@ export interface RankedRequest {
   id: string;
   lat: number;
   lon: number;
+  /** Optional: requests stored before Phase 2.2 do not have it. */
+  location_source?: 'device' | 'geocoded';
   people: number;
   need: NeedType;
   place_text: string | null;
