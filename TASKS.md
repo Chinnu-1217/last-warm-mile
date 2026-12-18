@@ -10,7 +10,7 @@ EventBridge re-ranking.
 - [x] Create PROJECT_CONTEXT.md, DEVELOPMENT_STATUS.md, HANDOFF.md, DECISIONS.md, TASKS.md
 - [x] npm workspaces monorepo (backend, frontend), git init
 - [x] README.md
-- [ ] Push to a GitHub remote (**user action**: the sandbox repo is local only)
+- [x] Pushed to GitHub: https://github.com/Chinnu-1217/last-warm-mile (public, default branch `main`)
 
 ## Phase 1: Foundation ✅
 - [x] React + TypeScript (Vite) project

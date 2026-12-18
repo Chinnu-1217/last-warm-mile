@@ -30,9 +30,13 @@ S3; SNS; EventBridge; Leaflet/OSM; Nominatim; Open-Meteo.
 | Duplicates, EventBridge, SNS | ❌ |
 | Sample data, E2E tests, deployment, demo | ❌ |
 
+## Repository
+**https://github.com/Chinnu-1217/last-warm-mile** (PUBLIC). Default branch `main`; commit and push directly to `main` (no PRs) unless the owner says otherwise.
+Because the repo is public: never commit `.env` files, AWS account IDs/keys, or real report data.
+
 ## Step 0: verify state (do this first, every handoff)
 ```bash
-cd last-warm-mile
+git clone https://github.com/Chinnu-1217/last-warm-mile && cd last-warm-mile
 git log --oneline | head -5          # last commit should mention the phase in "Last completed task"
 npm install
 npm run check                        # expect: backend 28 passed | 2 skipped, frontend 3 passed, builds OK

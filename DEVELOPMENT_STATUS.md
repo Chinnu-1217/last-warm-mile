@@ -6,7 +6,7 @@ _Last updated: 2026-12-18 · Phase 1 complete_
 **Phase 1 (Foundation): COMPLETE.** Next: **Phase 2 (Backend and AI)**.
 
 ## Completed
-- Monorepo (npm workspaces), git initialised on `main`.
+- Monorepo (npm workspaces) on GitHub: https://github.com/Chinnu-1217/last-warm-mile (`main`).
 - Backend domain: types, explainable scoring, Hinglish/English rule extractor, zod validation, geo helpers.
 - Storage: `RequestRepository` interface, **real DynamoDB adapter** (verified on DynamoDB Local), in-memory adapter for local dev.
 - Services: `ingestReport`, `rescore`, `listRankedRequests`; Open-Meteo weather client.
@@ -59,6 +59,6 @@ Playwright: /requests desktop + mobile, /report submit flow → OK, 0 console er
 ```
 
 ## Exact next steps
-1. (User) Push the repo to GitHub; configure AWS credentials; decide whether to deploy Phase 1 now (`HANDOFF.md` §Deploy).
+1. (User) Configure AWS credentials; decide whether to deploy Phase 1 now (`HANDOFF.md` §Deploy).
 2. Implement `backend/src/services/bedrockExtractor.ts` (see `HANDOFF.md` §Next task), wire it into `createReport` with fallback to rules.
 3. Implement Nominatim geocoding and make lat/lon optional.
