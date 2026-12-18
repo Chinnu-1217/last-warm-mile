@@ -3,8 +3,9 @@
 Turns messy reports such as *"2 log station gate ke paas, kambal nahi hai"* into a **ranked, explainable list of who
 needs help first tonight**, so the nearest verified volunteer can claim and deliver.
 
-> **Status:** Phase 1 of 7 is complete. The typed report → extraction → explainable ranking flow works locally.
-> Nothing is deployed to AWS yet. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
+> **Status:** Phases 1–3 of 7 are complete in code: report → extraction (Claude on Bedrock, rules fallback) → explainable
+> ranking → claim → delivered, with Cognito sign-in. Works end to end locally; **nothing is deployed to AWS yet**.
+> See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
 
 ## Quick start
 ```bash
@@ -13,6 +14,16 @@ npm run dev:api     # terminal 1: local API on http://localhost:3001
 npm run dev:web     # terminal 2: open http://localhost:5173
 npm run check       # typecheck + tests + build
 ```
+
+Local dev has no Cognito: a **DEV** picker in the header simulates volunteers (dev builds only; the local API is the
+only thing that accepts it). For the full claim loop on real DynamoDB, see HANDOFF.md → Commands.
+
+## Volunteers and verification
+1. A volunteer clicks **Volunteer sign in**, creates an account on the Cognito sign-in page (email verified by
+   Cognito) and sets a display name on **Profile**. They can browse requests but cannot claim yet.
+2. A coordinator verifies them: AWS console → Cognito → user pool `last-warm-mile` → Users → the user → **Add user to
+   group** → `volunteers` (coordinators go in `coordinators`). In-app verification is planned for the coordinator dashboard.
+3. The volunteer signs out and in again; they can now claim and see exact locations.
 
 ## How ranking works
 ```

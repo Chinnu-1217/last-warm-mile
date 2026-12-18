@@ -37,6 +37,19 @@ Parameters:
     Default: ''
     Description: User-Agent for Nominatim (their policy asks for an identifying app name + contact). Empty = generic default.
 
+  CognitoDomainPrefix:
+    Type: String
+    Default: last-warm-mile
+    Description: Prefix for the Cognito hosted login domain. The AWS account id is appended to keep it unique.
+  AuthCallbackUrls:
+    Type: CommaDelimitedList
+    Default: http://localhost:5173/auth/callback
+    Description: Allowed OAuth redirect URLs, e.g. http://localhost:5173/auth/callback,https://main.xxxx.amplifyapp.com/auth/callback
+  AuthLogoutUrls:
+    Type: CommaDelimitedList
+    Default: http://localhost:5173/
+    Description: Allowed sign-out redirect URLs.
+
 Conditions:
   UseBedrock: !Not [!Equals [!Ref BedrockModelId, '']]
 
@@ -52,6 +65,7 @@ Globals:
         NODE_OPTIONS: --enable-source-maps
         REQUESTS_TABLE: !Ref RequestsTable
         CLAIMS_TABLE: !Ref ClaimsTable
+        VOLUNTEERS_TABLE: !Ref VolunteersTable
         STORAGE_MODE: dynamodb
 
 Resources:
@@ -114,15 +128,93 @@ Resources:
         - { AttributeName: item, KeyType: RANGE }
       SSESpecification: { SSEEnabled: true }
 
+  # ---------------------------------------------------------------- Cognito (Phase 3.2)
+  # Volunteers and coordinators sign in through the hosted login page (auth code + PKCE).
+  # Verification = a coordinator adds the user to the `volunteers` group (DECISIONS D-026).
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolName: last-warm-mile
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: false
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - { Name: verified_email, Priority: 1 }
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 10
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireUppercase: false
+          RequireSymbols: false
+          TemporaryPasswordValidityDays: 3
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref UserPool
+      ClientName: last-warm-mile-web
+      GenerateSecret: false # public SPA client; PKCE protects the code exchange
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email, profile]
+      SupportedIdentityProviders: [COGNITO]
+      CallbackURLs: !Ref AuthCallbackUrls
+      LogoutURLs: !Ref AuthLogoutUrls
+      ExplicitAuthFlows: [ALLOW_REFRESH_TOKEN_AUTH, ALLOW_USER_SRP_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      AccessTokenValidity: 60
+      IdTokenValidity: 60
+      RefreshTokenValidity: 30
+      TokenValidityUnits:
+        AccessToken: minutes
+        IdToken: minutes
+        RefreshToken: days
+
+  UserPoolDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      UserPoolId: !Ref UserPool
+      Domain: !Join ['-', [!Ref CognitoDomainPrefix, !Ref AWS::AccountId]]
+      ManagedLoginVersion: 1 # classic hosted UI: no branding resource needed
+
+  VolunteersGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      UserPoolId: !Ref UserPool
+      GroupName: volunteers
+      Description: Verified volunteers (may claim and deliver requests)
+      Precedence: 10
+
+  CoordinatorsGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      UserPoolId: !Ref UserPool
+      GroupName: coordinators
+      Description: NGO/NSS coordinators
+      Precedence: 1
+
   # ---------------------------------------------------------------- API
   HttpApi:
     Type: AWS::Serverless::HttpApi
     Properties:
       CorsConfiguration:
         AllowOrigins: [!Ref AllowedOrigin]
-        AllowMethods: [GET, POST, OPTIONS]
+        AllowMethods: [GET, POST, PUT, OPTIONS]
         AllowHeaders: [content-type, authorization]
         MaxAge: 600
+      Auth:
+        Authorizers:
+          CognitoJwt:
+            IdentitySource: $request.header.Authorization
+            JwtConfiguration:
+              issuer: !Sub 'https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}'
+              audience: [!Ref UserPoolClient]
       DefaultRouteSettings:
         ThrottlingBurstLimit: 50
         ThrottlingRateLimit: 20
@@ -175,9 +267,10 @@ Resources:
               Resource: !Sub '${RequestsTable.Arn}/index/status-created_at-index'
       Events:
         Get: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /requests, Method: GET } }
+        # Same handler behind the JWT authorizer: signed-in volunteers get exact locations and `mine=1`.
+        GetAuthed: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /volunteer/requests, Method: GET, Auth: { Authorizer: CognitoJwt } } }
 
-  # Claim/deliver: callers are identified from JWT claims. Until the Cognito authorizer is attached
-  # (Phase 3.2) every call is anonymous and these return 401 - safe by default.
+  # Claim/deliver/volunteers: protected by the Cognito JWT authorizer; handlers read sub + groups from claims.
   ClaimRequestFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -192,7 +285,7 @@ Resources:
               Action: [dynamodb:PutItem]
               Resource: !GetAtt ClaimsTable.Arn
       Events:
-        Post: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: '/requests/{id}/claim', Method: POST } }
+        Post: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: '/requests/{id}/claim', Method: POST, Auth: { Authorizer: CognitoJwt } } }
 
   DeliverRequestFunction:
     Type: AWS::Serverless::Function
@@ -208,12 +301,35 @@ Resources:
               Action: [dynamodb:UpdateItem]
               Resource: !GetAtt ClaimsTable.Arn
       Events:
-        Post: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: '/requests/{id}/deliver', Method: POST } }
+        Post: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: '/requests/{id}/deliver', Method: POST, Auth: { Authorizer: CognitoJwt } } }
+
+  VolunteersFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/dist/volunteers
+      Description: GET/PUT /volunteers/me. Own volunteer profile.
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem]
+              Resource: !GetAtt VolunteersTable.Arn
+      Events:
+        Get: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /volunteers/me, Method: GET, Auth: { Authorizer: CognitoJwt } } }
+        Put: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /volunteers/me, Method: PUT, Auth: { Authorizer: CognitoJwt } } }
 
 Outputs:
   ApiUrl:
     Description: Base URL for VITE_API_BASE_URL
     Value: !Sub 'https://${HttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
+  UserPoolId:
+    Description: VITE_COGNITO_USER_POOL_ID (also where coordinators add users to the volunteers group)
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Description: VITE_COGNITO_CLIENT_ID
+    Value: !Ref UserPoolClient
+  CognitoDomainUrl:
+    Description: VITE_COGNITO_DOMAIN
+    Value: !Sub 'https://${UserPoolDomain}.auth.${AWS::Region}.amazoncognito.com'
   RequestsTableName: { Value: !Ref RequestsTable }
   VolunteersTableName: { Value: !Ref VolunteersTable }
   ClaimsTableName: { Value: !Ref ClaimsTable }

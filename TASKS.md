@@ -53,12 +53,16 @@ EventBridge re-ranking.
 - [x] Frontend: Claim button, 409 message, My claims page (exact map link, Mark delivered + note, delivered history), DEV identity picker (dev builds only)
 - [x] SAM: ClaimRequestFunction, DeliverRequestFunction, CLAIMS_TABLE, least-privilege IAM
 - [x] Browser E2E on DynamoDB Local: `scripts/e2e/claim-flow.cjs`
-### 3.2 Real sign-in
-- [ ] Cognito user pool + app client (SAM), groups `volunteers`, `coordinators`
-- [ ] HTTP API JWT authorizer on claim/deliver (+ optional on GET /requests for exact locations)
-- [ ] Frontend sign-in (decide: Cognito Hosted UI/managed login + PKCE vs. `amazon-cognito-identity-js`; log in DECISIONS), remove dev picker from the flow in prod
-- [ ] `POST /volunteers` register profile (Volunteers table: name, active, last_location); coordinator verifies = adds user to group `volunteers`
-- [ ] Optional: release a claim (CLAIMED → OPEN) by the claimer or a coordinator
+### 3.2 Real sign-in ✅ (code complete; not deployed)
+- [x] SAM: Cognito UserPool (email sign-in, self sign-up, email verification, Retain), public app client (code + PKCE, no secret), managed-login domain, groups `volunteers` + `coordinators`
+- [x] HTTP API JWT authorizer `CognitoJwt` on claim, deliver, `GET/PUT /volunteers/me`, and a new authenticated route `GET /volunteer/requests` (exact locations); `GET /requests` stays public + coarse (D-029)
+- [x] Frontend sign-in: managed login, auth code + PKCE, no library (D-030); `/auth/callback`; tokens in sessionStorage; refresh-token renewal; sign-out via `/logout`; DEV picker only in dev builds and hidden when a Cognito session exists
+- [x] `GET/PUT /volunteers/me`: own profile (Volunteers table: name, active) + verification status; Profile page ("waiting for a coordinator")
+- [x] Coordinator verification documented (Cognito console → add user to group `volunteers`) in README
+- [x] Tests: cognito.test.ts (RFC 7636 PKCE vector, state check, token exchange, refresh), volunteers.test.ts, cfn-lint; browser E2E `scripts/e2e/cognito-flow.cjs` (faked Cognito endpoints) + `claim-flow.cjs`
+- [ ] Live-verify sign-in against a deployed user pool (needs deploy)
+- [ ] Release a claim (CLAIMED → OPEN) by the claimer or a coordinator (moved to Phase 5 coordinator tools)
+- [ ] Coordinator UI to verify volunteers in-app (Phase 5; needs `cognito-idp:AdminAddUserToGroup` on a coordinator-only Lambda)
 
 ## Phase 4: Voice reports
 - [ ] S3 bucket (private, SSE, 1-day lifecycle expiry as safety net), CORS for PUT

@@ -25,7 +25,8 @@ S3; SNS; EventBridge; Leaflet/OSM; Nominatim; Open-Meteo.
 | Bedrock extraction (Claude on bedrock-mantle, rules fallback) | ✅ tested with fake client + bundle smoke test; **not live-verified** |
 | Nominatim geocoding (optional lat/lon, 422) | ✅ tested; **not live-verified**; off until a city is configured |
 | Claim / deliver (conditional transactions), My claims UI | ✅ tested incl. 10-way race on DynamoDB Local + browser E2E |
-| Cognito auth (real sign-in) | ❌ **next** (DEV identity stands in locally) |
+| Cognito sign-in (managed login + PKCE), JWT authorizer, `/volunteers/me`, Profile page | ✅ tested (browser flow vs faked Cognito); **not deployed** |
+| First AWS deploy + live verification | ❌ **next** (needs owner's go-ahead) |
 | Voice (S3 + Transcribe) | ❌ |
 | Map, coordinator dashboard, stock | ❌ |
 | Duplicates, EventBridge, SNS | ❌ |
@@ -93,6 +94,10 @@ DYNAMODB_ENDPOINT=http://localhost:8000 npx vitest run              # runs the 5
 DYNAMODB_ENDPOINT=http://localhost:8000 npx tsx scripts/create-local-tables.ts
 STORAGE_MODE=dynamodb REQUESTS_TABLE=lwm-requests CLAIMS_TABLE=lwm-claims DYNAMODB_ENDPOINT=http://localhost:8000 npx tsx src/local/server.ts
 # then, with `npm run dev:web` running:  node ../scripts/e2e/claim-flow.cjs   (browser E2E of the claim loop)
+# Sign-in wiring (fakes Cognito endpoints; second Vite instance needs --bypass-lock):
+#   cd frontend && VITE_COGNITO_DOMAIN=https://lwm-test.auth.ap-south-1.amazoncognito.com VITE_COGNITO_CLIENT_ID=testclient \
+#     npx vite --port 5174 --bypass-lock
+#   BASE_URL=http://localhost:5174 node scripts/e2e/cognito-flow.cjs
 ```
 
 ## Dependencies installed
@@ -103,7 +108,7 @@ STORAGE_MODE=dynamodb REQUESTS_TABLE=lwm-requests CLAIMS_TABLE=lwm-claims DYNAMO
 ## Environment configuration required
 - Local dev: nothing. Defaults work.
 - AWS deploy: AWS account, credentials (`aws configure` or SSO), AWS CLI + SAM CLI, region `ap-south-1`.
-- Frontend prod: `VITE_API_BASE_URL` = SAM output `ApiUrl` (set in Amplify console env vars).
+- Frontend prod (Amplify console env vars): `VITE_API_BASE_URL` = `ApiUrl`, `VITE_COGNITO_DOMAIN` = `CognitoDomainUrl`, `VITE_COGNITO_CLIENT_ID` = `UserPoolClientId` (SAM outputs). Amplify needs an SPA rewrite: source `</^[^.]+$|\.(?!(css|gif|ico|jpg|js|png|txt|svg|woff|woff2|ttf|map|json|webp)$)([^.]+$)/>` → `/index.html` (200), so `/auth/callback` loads the app.
 - Full variable list: `PROJECT_CONTEXT.md` §8.
 
 ## AWS resources already created
@@ -114,31 +119,32 @@ STORAGE_MODE=dynamodb REQUESTS_TABLE=lwm-requests CLAIMS_TABLE=lwm-claims DYNAMO
 npm run build --workspace backend
 cd infra && sam deploy --guided   # samconfig.toml sets BedrockModelId=anthropic.claude-opus-5-5 (D-022), CityName/CityViewbox=Varanasi (D-025)
 # Add AllowedOrigin=https://<amplify-domain> once the frontend is on Amplify. BedrockModelId='' disables Bedrock.
+# Also add the Amplify URLs to AuthCallbackUrls (…/auth/callback) and AuthLogoutUrls (…/), comma-separated with the localhost ones.
 # Enable Claude Opus 5.5 model access in the Bedrock console (ap-south-1) first.
 ```
 
 ## Known errors / unresolved issues
-- **No real sign-in yet.** Deployed claim/deliver return 401 (fail closed) until Cognito + the JWT authorizer are added (Phase 3.2). Locally, dev builds use the DEV identity picker.
+- Cognito sign-in not live-verified (no deploy yet). Local dev without `VITE_COGNITO_*` uses the DEV identity picker.
+- Volunteer verification is done in the Cognito console (add to group `volunteers`); the user must then sign out/in.
 - Not live-verified (no AWS / blocked hosts in the dev sandbox): Bedrock extraction, Nominatim, Open-Meteo. Failure paths are tested.
 - Varanasi viewbox is approximate (D-025). Check it on a map.
 - `BedrockResourceArn` defaults to `*` (only `bedrock-mantle:CreateInference`).
-- A claim can't be released yet (CLAIMED → OPEN); a coordinator tool is needed (Phase 3.2/5).
+- A claim can't be released yet (CLAIMED → OPEN); a coordinator tool is needed (Phase 5).
 - Claimed/delivered cards show the score stored at report time (not rescored); intentional.
 
 ## Last completed task
-Phase 3.1: claim/deliver with DynamoDB conditional transactions, auth helper with DEV identity, My claims UI, SAM functions. All checks green; 10-way race on DynamoDB Local → 1 winner; browser E2E of report → claim → blocked second claim → delivered passes.
+Phase 3.2: Cognito user pool/app client/domain/groups + `CognitoJwt` authorizer in SAM; `GET /volunteer/requests` (authorized, exact) vs public `GET /requests` (coarse) (D-029); `GET/PUT /volunteers/me`; frontend managed-login + PKCE sign-in without a library (D-030), Profile page. All checks green; both browser E2E scripts pass.
 
 ## ▶ The exact next task
-**Phase 3.2: Amazon Cognito sign-in (replaces the DEV identity in deployed builds).**
-1. SAM: `AWS::Cognito::UserPool` (email sign-in, self sign-up allowed, email verification, strong password policy, `DeletionPolicy: Retain`), `UserPoolClient` (no secret, SPA, auth code + PKCE, callback/logout URLs from parameters incl. `http://localhost:5173`), `UserPoolDomain` (managed login), `UserPoolGroup` × 2 (`volunteers`, `coordinators`).
-2. HTTP API: add `Auth.Authorizers.CognitoJwt` (issuer `https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}`, audience = client id) and set it on the claim and deliver routes. GET /requests stays public, but if an `Authorization` header is present, verify it in the Lambda (or add a second authorized route such as `GET /volunteer/requests`): decide and log in DECISIONS. **Never trust unverified JWTs.**
-3. Frontend: decide between Cognito managed login (redirect + PKCE, minimal code) and `amazon-cognito-identity-js` (in-app forms); log the decision. Store tokens in memory or sessionStorage, send `Authorization: Bearer <id or access token>`, refresh on expiry, sign-out. Keep `DevIdentityPicker` for `import.meta.env.DEV` only.
-4. `POST /volunteers` (authenticated): create/update own profile in the Volunteers table (`id = sub`, name, active). Coordinators verify via the Cognito console for now (add to the `volunteers` group), documented in README.
-5. Outputs: `UserPoolId`, `UserPoolClientId`, `CognitoDomain` → frontend env `VITE_COGNITO_*`.
-6. Tests: auth parsing, `/volunteers` handler, cfn-lint; re-run `scripts/e2e/claim-flow.cjs`.
-7. Update docs; commit + push to `main`.
+**First deploy and live verification of the MVP loop. Ask the owner before running `sam deploy`** (creates billable, pay-per-use resources).
+1. Owner prerequisites: AWS credentials for ap-south-1; Claude Opus 5.5 model access enabled in Bedrock.
+2. `npm run build --workspace backend && cd infra && sam deploy --guided` (see Deploy above). Record the outputs in PROJECT_CONTEXT §9.
+3. Live checks: `GET /health`; `POST /reports` with a Hinglish Varanasi report → `extraction_method: bedrock`, `temp_c` not null, geocoding without coordinates works; check the viewbox on a map.
+4. Create two test users via the managed login page; add one to `volunteers` in the Cognito console; verify: unverified → claim 403, verified → claim 200, second volunteer → 409, `GET /requests` coarse vs `/volunteer/requests` exact, no token → 401 on authorized routes.
+5. Frontend on Amplify (connect the GitHub repo, app root `frontend`, env vars + SPA rewrite from "Environment configuration"); redeploy SAM with `AllowedOrigin` and Amplify callback/logout URLs.
+6. Update docs with live results (mark Bedrock/Nominatim/Open-Meteo/Cognito as live-verified); commit + push.
 
-Then Phase 4 (voice) or Phase 5 (map + coordinator); the owner chooses. The brief's priority suggests deploying and demoing the MVP loop first.
+If the owner doesn't want to deploy yet: start **Phase 5** (Leaflet map on Report/Volunteer pages, coordinator dashboard with claim release and in-app volunteer verification). The brief's priority suggests deploying and demoing the MVP loop first.
 
 ## Rules for avoiding duplicate implementation
 - **Search before creating:** `grep -rn "<thing>" backend/src frontend/src`. Extend existing modules instead of adding parallel ones.

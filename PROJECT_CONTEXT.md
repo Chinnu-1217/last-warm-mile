@@ -86,7 +86,8 @@ last-warm-mile/
 │   │   │   ├── requestRepository.ts        # interface
 │   │   │   ├── dynamoRequestRepository.ts  # REAL DynamoDB
 │   │   │   ├── memoryRequestRepository.ts  # local dev/tests ONLY (refused inside Lambda)
-│   │   │   └── deliverRules.ts  # shared 404/403/409 decision for refused deliveries
+│   │   │   ├── deliverRules.ts  # shared 404/403/409 decision for refused deliveries
+│   │   │   └── volunteerRepository.ts # Volunteers table (Dynamo + memory adapters)
 │   │   ├── services/
 │   │   │   ├── requestService.ts # ingestReport(), rescore(), listRankedRequests()
 │   │   │   ├── bedrockExtractor.ts # Claude on Bedrock structured extraction, rules fallback (never throws)
@@ -97,6 +98,7 @@ last-warm-mile/
 │   │   │   ├── listRequests.ts  # GET /requests
 │   │   │   ├── claimRequest.ts  # POST /requests/{id}/claim
 │   │   │   ├── deliverRequest.ts # POST /requests/{id}/deliver
+│   │   │   ├── volunteers.ts    # GET/PUT /volunteers/me (own profile, verification status)
 │   │   │   └── health.ts        # GET /health
 │   │   ├── lib/
 │   │   │   ├── http.ts          # json(), parseJsonBody(), HttpError, withErrors()
@@ -110,15 +112,17 @@ last-warm-mile/
 ├── frontend/
 │   ├── src/
 │   │   ├── main.tsx, App.tsx, styles.css
-│   │   ├── pages/               # HomePage, ReportPage, RequestsPage, MyClaimsPage, CoordinatorPage (placeholder), NotFoundPage
-│   │   ├── components/          # RequestCard, ScoreBreakdown, StatusMessage, DevIdentityPicker (dev builds only)
-│   │   └── lib/                 # api.ts, types.ts (mirror of backend types), format.ts, useGeolocation.ts, identity.tsx
+│   │   ├── pages/               # HomePage, ReportPage, RequestsPage, MyClaimsPage, ProfilePage, AuthCallbackPage, CoordinatorPage (placeholder), NotFoundPage
+│   │   ├── components/          # RequestCard, ScoreBreakdown, StatusMessage, AuthControls, DevIdentityPicker (dev builds only)
+│   │   └── lib/                 # api.ts, types.ts (mirror of backend types), format.ts, useGeolocation.ts,
+│   │                            # cognito.ts (auth code + PKCE), identity.tsx (Cognito session or DEV identity)
 │   ├── vite.config.ts           # dev proxy /api → http://localhost:3001
 │   └── .env.example
 ├── infra/
 │   ├── template.yaml            # SAM: tables, HTTP API, Lambdas, least-privilege IAM
 │   └── samconfig.toml           # stack last-warm-mile, region ap-south-1
 ├── scripts/e2e/claim-flow.cjs     # Playwright browser E2E of the claim loop
+├── scripts/e2e/cognito-flow.cjs   # Playwright check of sign-in (PKCE) against faked Cognito endpoints
 ```
 
 ## 5. Data model (DynamoDB)
@@ -151,7 +155,7 @@ GSI `status-created_at-index`: PK `status`, SK `created_at`, projection ALL.
 | delivery_note | S | Optional volunteer note at delivery (≤ 300) |
 
 ### Volunteers (`VolunteersTable`): PK `id` (Cognito `sub`)
-id, name, verified (BOOL), last_location ({lat, lon, at}), active (BOOL). Used from Phase 3.
+id, name, verified (BOOL, copy of group membership at last save; authorization uses the JWT groups, D-026), active (BOOL), created_at, updated_at; last_location ({lat, lon, at}) later. Written by `PUT /volunteers/me`.
 
 ### Claims (`ClaimsTable`): PK `request_id`
 request_id, volunteer_id, claimed_at, delivered_at, note. One claim per request (Phase 3).
@@ -177,10 +181,12 @@ waiting time is always current (see DECISIONS D-007). Frontend bands: ≥50 crit
 |---|---|---|---|---|
 | GET | /health | none | ✅ | Liveness |
 | POST | /reports | none | ✅ | Body `{text (5–1000 chars), lat?, lon? (both or neither), people?}`. Without coordinates the place is geocoded; if impossible → **422**. 201 `{request:{id, people, need, place_text, location_source, urgency_words, score, reason, score_breakdown, temp_c, extraction_method, status, created_at}}` |
-| GET | /requests | optional JWT | ✅ | Query `status=OPEN\|CLAIMED\|DELIVERED (default OPEN)`, `mine=1` (claimed by caller; 401 if anonymous), `lat`+`lon` (for distance), `limit 1–200 (default 50)` → `{requests: RankedRequest[], generated_at}`. Anonymous: coords rounded to 2 dp (~1 km), `source_texts` empty. With JWT `sub`: exact. |
+| GET | /requests | none | ✅ | Public, always coarse. Query `status=OPEN\|CLAIMED\|DELIVERED (default OPEN)`, `mine=1` (claimed by caller; 401 if anonymous), `lat`+`lon` (for distance), `limit 1–200 (default 50)` → `{requests: RankedRequest[], generated_at}`. Anonymous: coords rounded to 2 dp (~1 km), `source_texts` empty. With JWT `sub`: exact (only reachable via `/volunteer/requests`). |
+| GET | /volunteer/requests | JWT (authorizer) | ✅ | Same handler/query as `/requests`; exact coordinates + report text (D-029) |
 | POST | /requests/{id}/claim | verified volunteer | ✅ | Transaction (D-027). 200 `{request}` · 401 · 403 not verified · 404 · 409 already claimed |
 | POST | /requests/{id}/deliver | the claimer | ✅ | Body `{note?: ≤300}` optional. 200 `{request}` · 401 · 403 other volunteer · 404 · 409 not CLAIMED |
-| POST | /volunteers | JWT | ⏳ P3 | Register profile |
+| GET | /volunteers/me | JWT (authorizer) | ✅ | `{sub, groups, verified, coordinator, profile \| null}` |
+| PUT | /volunteers/me | JWT (authorizer) | ✅ | Body `{name (2–60), active? = true}` → same shape; own profile only |
 | POST | /uploads/voice | none | ⏳ P4 | Pre-signed S3 URL |
 | GET/PUT | /stock | coordinator | ⏳ P5 | Stock panel |
 
@@ -193,6 +199,7 @@ Errors: `{error: string, details?: string[]}` with 400 (validation), 404, 413, 4
 |---|---|---|---|
 | REQUESTS_TABLE | in AWS | — | Requests table name (SAM sets it) |
 | CLAIMS_TABLE | in AWS | — | Claims table name (SAM sets it); needed for claim/deliver |
+| VOLUNTEERS_TABLE | in AWS | — | Volunteers table name (SAM sets it); `/volunteers/me` |
 | LWM_DEV_AUTH | no | `true` in local server only | Enables the DEV `x-dev-user` header; ignored inside Lambda |
 | STORAGE_MODE | no | `dynamodb` (Lambda); local server defaults to `memory` | `memory` is refused inside Lambda |
 | DYNAMODB_ENDPOINT | no | — | DynamoDB Local URL; when set, dummy creds are used |
@@ -211,9 +218,12 @@ Errors: `{error: string, details?: string[]}` with 400 (validation), 404, 413, 4
 | Var | Purpose |
 |---|---|
 | VITE_API_BASE_URL | API Gateway base URL (SAM output `ApiUrl`). Unset in dev → `/api` proxy |
+| VITE_COGNITO_DOMAIN | SAM output `CognitoDomainUrl` (https only). Unset → no sign-in button (dev uses DEV picker) |
+| VITE_COGNITO_CLIENT_ID | SAM output `UserPoolClientId` (public id, not a secret) |
+| VITE_COGNITO_REDIRECT_URI / VITE_COGNITO_LOGOUT_URI | Optional; default `<origin>/auth/callback` and `<origin>/` |
 
 ### SAM parameters
-`AllowedOrigin` (CORS origin; set to the Amplify domain in production), `BedrockModelId` (empty = no Bedrock), `BedrockResourceArn` (default `*`; narrow to the model ARN), `CityName`, `CityViewbox`, `GeocoderUserAgent`.
+`AllowedOrigin` (CORS origin; set to the Amplify domain in production), `BedrockModelId` (empty = no Bedrock), `BedrockResourceArn` (default `*`; narrow to the model ARN), `CityName`, `CityViewbox`, `GeocoderUserAgent`, `CognitoDomainPrefix` (account id appended), `AuthCallbackUrls`, `AuthLogoutUrls` (comma-separated; default localhost:5173).
 
 ## 9. AWS resources
 
@@ -224,10 +234,11 @@ account credentials in the dev sandbox). Planned stack: `last-warm-mile` in `ap-
 |---|---|---|
 | RequestsTable, VolunteersTable, ClaimsTable, StockTable | DynamoDB | no |
 | HttpApi | API Gateway HTTP API | no |
-| HealthFunction, CreateReportFunction, ListRequestsFunction, ClaimRequestFunction, DeliverRequestFunction | Lambda | no |
-| Amplify app, Cognito, S3, Bedrock access, EventBridge, SNS | — | not defined yet |
+| HealthFunction, CreateReportFunction, ListRequestsFunction, ClaimRequestFunction, DeliverRequestFunction, VolunteersFunction | Lambda | no |
+| UserPool (Retain), UserPoolClient, UserPoolDomain, VolunteersGroup, CoordinatorsGroup; HttpApi authorizer `CognitoJwt` | Cognito | no |
+| Amplify app, S3, EventBridge, SNS | — | not defined yet |
 
-IAM: each function has only the actions it needs (`dynamodb:PutItem` on Requests + `bedrock-mantle:CreateInference` when `BedrockModelId` is set; `dynamodb:Query` on the status GSI; claim: `UpdateItem`/`GetItem` on Requests + `PutItem` on Claims; deliver: `UpdateItem`/`GetItem` on Requests + `UpdateItem` on Claims).
+IAM: each function has only the actions it needs (`dynamodb:PutItem` on Requests + `bedrock-mantle:CreateInference` when `BedrockModelId` is set; `dynamodb:Query` on the status GSI; claim: `UpdateItem`/`GetItem` on Requests + `PutItem` on Claims; deliver: `UpdateItem`/`GetItem` on Requests + `UpdateItem` on Claims; volunteers: `GetItem`/`PutItem` on Volunteers).
 
 ## 10. Safety and privacy rules (non-negotiable)
 

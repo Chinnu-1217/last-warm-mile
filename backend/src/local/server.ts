@@ -21,11 +21,16 @@ const { handler: listRequests } = await import('../handlers/listRequests.js');
 const { handler: health } = await import('../handlers/health.js');
 const { handler: claimRequest } = await import('../handlers/claimRequest.js');
 const { handler: deliverRequest } = await import('../handlers/deliverRequest.js');
+const { handler: volunteers } = await import('../handlers/volunteers.js');
 
 /** Same route keys as infra/template.yaml. `{param}` segments become pathParameters. */
 const routes: Array<[string, Handler]> = [
   ['POST /reports', createReport],
   ['GET /requests', listRequests],
+  // Same handler; in AWS this route has the Cognito JWT authorizer, so callers get exact locations.
+  ['GET /volunteer/requests', listRequests],
+  ['GET /volunteers/me', volunteers],
+  ['PUT /volunteers/me', volunteers],
   ['POST /requests/{id}/claim', claimRequest],
   ['POST /requests/{id}/deliver', deliverRequest],
   ['GET /health', health],
@@ -84,7 +89,7 @@ function toEvent(req: IncomingMessage, body: string): HttpEvent {
 const server = createServer(async (req, res) => {
   res.setHeader('access-control-allow-origin', ALLOWED_ORIGIN);
   res.setHeader('access-control-allow-headers', 'content-type,authorization,x-dev-user');
-  res.setHeader('access-control-allow-methods', 'GET,POST,OPTIONS');
+  res.setHeader('access-control-allow-methods', 'GET,POST,PUT,OPTIONS');
   if (req.method === 'OPTIONS') return void res.writeHead(204).end();
 
   const event = toEvent(req, await readBody(req));

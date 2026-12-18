@@ -1,4 +1,4 @@
-import { currentIdentity } from './identity';
+import { authHeaders, isSignedIn } from './identity';
 import type { CreatedReport, RankedRequest, RequestStatus } from './types';
 
 const BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') || '/api';
@@ -11,14 +11,14 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
+  const auth = await authHeaders();
   try {
-    const who = currentIdentity();
-    const auth: Record<string, string> = who ? { 'x-dev-user': [who.sub, ...who.groups].join(',') } : {};
     res = await fetch(`${BASE}${path}`, { ...init, headers: { 'content-type': 'application/json', ...auth, ...init?.headers } });
   } catch {
     throw new ApiError(0, 'Cannot reach the server. Check your connection and try again.');
   }
   const body = (await res.json().catch(() => ({}))) as { error?: string; details?: string[] };
+  if (res.status === 401 && auth.authorization) throw new ApiError(401, 'Your sign-in has expired. Please sign in again.');
   if (!res.ok) throw new ApiError(res.status, body.error ?? `Request failed (${res.status})`, body.details ?? []);
   return body as T;
 }
@@ -36,7 +36,25 @@ export function listRequests(params: { status?: RequestStatus; lat?: number; lon
     q.set('lon', params.lon.toFixed(5));
   }
   const qs = q.toString();
-  return request(`/requests${qs ? `?${qs}` : ''}`);
+  // Signed-in volunteers use the authenticated route (JWT authorizer) which returns exact locations.
+  const path = isSignedIn() ? '/volunteer/requests' : '/requests';
+  return request(`${path}${qs ? `?${qs}` : ''}`);
+}
+
+export interface Me {
+  sub: string;
+  groups: string[];
+  verified: boolean;
+  coordinator: boolean;
+  profile: { id: string; name: string; active: boolean; verified: boolean; created_at: string; updated_at: string } | null;
+}
+
+export function getMe(): Promise<Me> {
+  return request('/volunteers/me');
+}
+
+export function saveProfile(input: { name: string; active?: boolean }): Promise<Me> {
+  return request('/volunteers/me', { method: 'PUT', body: JSON.stringify(input) });
 }
 
 export function claimRequest(id: string): Promise<{ request: RankedRequest }> {

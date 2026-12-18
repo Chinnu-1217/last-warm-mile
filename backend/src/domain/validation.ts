@@ -28,6 +28,11 @@ export const listRequestsQuerySchema = z.object({
   mine: z.enum(['1', 'true']).optional(),
 });
 
+export const volunteerProfileSchema = z.object({
+  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(60, 'Name must be at most 60 characters'),
+  active: z.boolean().default(true),
+});
+
 export const deliverSchema = z
   .object({ note: z.string().trim().max(300, 'Note must be at most 300 characters').optional() })
   .default({});

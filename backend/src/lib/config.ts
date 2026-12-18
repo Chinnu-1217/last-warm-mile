@@ -2,11 +2,13 @@ import { join } from 'node:path';
 import { DynamoRequestRepository, createDocumentClient } from '../repositories/dynamoRequestRepository.js';
 import { MemoryRequestRepository } from '../repositories/memoryRequestRepository.js';
 import type { RequestRepository } from '../repositories/requestRepository.js';
+import { DynamoVolunteerRepository, MemoryVolunteerRepository, type VolunteerRepository } from '../repositories/volunteerRepository.js';
 
 /**
  * Environment variables (documented in PROJECT_CONTEXT.md §Environment):
  *   REQUESTS_TABLE     DynamoDB table name. Required in AWS.
  *   CLAIMS_TABLE       Claims table name. Required for claim/deliver.
+ *   VOLUNTEERS_TABLE   Volunteers table name. Required for /volunteers.
  *   DYNAMODB_ENDPOINT  Optional, e.g. http://localhost:8000 for DynamoDB Local.
  *   STORAGE_MODE       'dynamodb' (default) | 'memory' (local dev only; refused inside Lambda).
  *   LOCAL_DATA_FILE    Optional JSON file for memory mode persistence.
@@ -30,4 +32,19 @@ export function getRequestRepository(): RequestRepository {
 /** For tests / local server: replace the repository. */
 export function setRequestRepository(repo: RequestRepository | undefined): void {
   cachedRepo = repo;
+}
+
+let cachedVolunteers: VolunteerRepository | undefined;
+
+export function getVolunteerRepository(): VolunteerRepository {
+  if (cachedVolunteers) return cachedVolunteers;
+  if ((process.env.STORAGE_MODE ?? 'dynamodb') === 'memory') {
+    if (process.env.AWS_LAMBDA_FUNCTION_NAME) throw new Error('STORAGE_MODE=memory is not allowed inside AWS Lambda');
+    cachedVolunteers = new MemoryVolunteerRepository(join(process.cwd(), '.local-data', 'volunteers.json'));
+    return cachedVolunteers;
+  }
+  const table = process.env.VOLUNTEERS_TABLE;
+  if (!table) throw new Error('VOLUNTEERS_TABLE environment variable is required');
+  cachedVolunteers = new DynamoVolunteerRepository(createDocumentClient(process.env.DYNAMODB_ENDPOINT), table);
+  return cachedVolunteers;
 }
