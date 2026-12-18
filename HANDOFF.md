@@ -115,6 +115,11 @@ STORAGE_MODE=dynamodb REQUESTS_TABLE=lwm-requests CLAIMS_TABLE=lwm-claims DYNAMO
 **None.** Nothing has been deployed. Do not assume any AWS resource exists; check with the user.
 
 ### Deploy (only with the user's go-ahead: it creates billable resources, though all are pay-per-use and cost ≈ $0 at demo scale)
+**Owner approved the first deploy on 2026-12-18.** It must run with the owner's own AWS credentials (never the cloud
+dev container's environment): `bash scripts/deploy.sh` shows the account, asks to confirm, runs `npm run check`,
+`sam deploy` (change set confirmation), writes `frontend/.env.local` (public values) and runs `scripts/smoke-live.mjs`.
+Then `node scripts/smoke-live.mjs <ApiUrl> --write` verifies Bedrock, Open-Meteo and Nominatim live (adds 2 TEST reports).
+Manual equivalent:
 ```bash
 npm run build --workspace backend
 cd infra && sam deploy --guided   # samconfig.toml sets BedrockModelId=anthropic.claude-opus-5-5 (D-022), CityName/CityViewbox=Varanasi (D-025)

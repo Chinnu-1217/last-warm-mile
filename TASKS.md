@@ -88,3 +88,10 @@ EventBridge re-ranking.
 - [ ] API validation / error handling review
 - [ ] Amplify Hosting deploy (SPA rewrite rule `/<*>` → `/index.html`)
 - [ ] README architecture diagram + demo script (< 3 min)
+
+## Deploy (owner approved 2026-12-18)
+- [x] `scripts/deploy.sh` (identity check + confirm, check, sam deploy, outputs → frontend/.env.local, smoke test)
+- [x] `scripts/smoke-live.mjs` (health, coarse public list, 401 on authorized routes / forged token / DEV header; `--write`: Bedrock, Open-Meteo, Nominatim)
+- [!] Run the deploy: blocked until the owner runs `bash scripts/deploy.sh` with their AWS credentials (no owner machine attached to the cloud session)
+- [ ] Record outputs + smoke results in PROJECT_CONTEXT §9 / DEVELOPMENT_STATUS
+- [ ] Amplify hosting + redeploy with AllowedOrigin and Amplify auth URLs
