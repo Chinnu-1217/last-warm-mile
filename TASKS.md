@@ -31,7 +31,8 @@ EventBridge re-ranking.
 - [ ] **Deploy the Phase 1 stack to AWS** (`sam deploy --guided`). Needs user AWS credentials; ask before deploying
 - [x] Bedrock extractor (`backend/src/services/bedrockExtractor.ts`): Anthropic SDK `AnthropicBedrockMantle` + structured outputs (zod), effort `low`, rules fallback on any error/refusal (unit-tested; bundled Lambda smoke-tested)
 - [x] SAM: `BedrockModelId` / `BedrockResourceArn` parameters, `bedrock-mantle:CreateInference` only when a model is set, CreateReport timeout 15 s
-- [ ] **(User)** Enable model access in the Bedrock console (ap-south-1), choose the model, deploy with `BedrockModelId=anthropic.claude-opus-5-5` (or another `anthropic.` ID)
+- [x] Model chosen by owner: Claude Opus 5.5 (`anthropic.claude-opus-5-5`), set in `infra/samconfig.toml`
+- [ ] **(User)** Enable Claude Opus 5.5 model access in the Bedrock console (ap-south-1) and approve the first deploy
 - [ ] Narrow `BedrockResourceArn` from `*` to the model ARN once confirmed in the console / IAM docs
 - [ ] Live-verify extraction quality on ~20 Hinglish samples once deployed
 - [ ] Nominatim geocoding of `place_text` when no coordinates are given (bounded to the configured city; User-Agent; ≤1 req/s; cache)

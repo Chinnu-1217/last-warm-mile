@@ -106,8 +106,9 @@ STORAGE_MODE=dynamodb REQUESTS_TABLE=lwm-requests DYNAMODB_ENDPOINT=http://local
 ### Deploy (only with the user's go-ahead: it creates billable resources, though all are pay-per-use and cost ≈ $0 at demo scale)
 ```bash
 npm run build --workspace backend
-cd infra && sam deploy --guided --parameter-overrides AllowedOrigin=https://<amplify-domain> BedrockModelId=anthropic.claude-opus-5-5
-# BedrockModelId='' disables Bedrock (rules only). Enable model access in the Bedrock console first.
+cd infra && sam deploy --guided   # samconfig.toml already sets BedrockModelId=anthropic.claude-opus-5-5 (owner decision D-022)
+# Add AllowedOrigin=https://<amplify-domain> once the frontend is on Amplify. BedrockModelId='' disables Bedrock.
+# Enable Claude Opus 5.5 model access in the Bedrock console (ap-south-1) first.
 ```
 
 ## Known errors / unresolved issues

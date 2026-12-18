@@ -66,6 +66,6 @@ Playwright: /requests desktop + mobile, /report submit flow → OK, 0 console er
 ```
 
 ## Exact next steps
-1. (User) Configure AWS credentials, enable Claude model access in the Bedrock console (ap-south-1), pick the model, and approve the first `sam deploy` (HANDOFF.md §Deploy).
+1. (User) Configure AWS credentials, enable Claude Opus 5.5 model access in the Bedrock console (ap-south-1) (model chosen: D-022), and approve the first `sam deploy` (HANDOFF.md §Deploy).
 2. Phase 2.2: Nominatim geocoding + optional lat/lon (HANDOFF.md "The exact next task").
 3. Phase 3: Cognito + claim/deliver with conditional writes (core MVP loop).
