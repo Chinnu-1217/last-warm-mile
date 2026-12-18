@@ -1,0 +1,16 @@
+{
+  "name": "last-warm-mile",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Turns unstructured reports of people needing help into ranked assistance requests for volunteers.",
+  "workspaces": ["backend", "frontend"],
+  "scripts": {
+    "dev:api": "npm run dev --workspace backend",
+    "dev:web": "npm run dev --workspace frontend",
+    "test": "npm run test --workspace backend && npm run test --workspace frontend",
+    "typecheck": "npm run typecheck --workspace backend && npm run typecheck --workspace frontend",
+    "build": "npm run build --workspace backend && npm run build --workspace frontend",
+    "check": "npm run typecheck && npm test && npm run build"
+  },
+  "engines": { "node": ">=20" }
+}

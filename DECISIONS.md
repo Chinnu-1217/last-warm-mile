@@ -1,0 +1,24 @@
+# DECISIONS: architecture decision log
+
+> Do not reverse these without a concrete reason. If you change one, add a new entry that supersedes it
+> (do not silently edit history).
+
+| ID | Date | Decision | Reasoning |
+|---|---|---|---|
+| D-001 | 2026-12-18 | **Monorepo with npm workspaces**: `backend/`, `frontend/`, `infra/`. | One clone, one `npm install`, one `npm run check`. No Turborepo/Nx, which are unnecessary at this size. |
+| D-002 | 2026-12-18 | **One city, one main need (blankets).** Unknown need defaults to `blanket`. | The brief explicitly warns against overbuilding. Other needs are still recognised (food, medicine, shelter, clothing). |
+| D-003 | 2026-12-18 | **API Gateway HTTP API (v2), not REST API (v1).** | Cheaper and lower latency, with a built-in JWT authorizer for Cognito (Phase 3) and simple CORS. It still exposes RESTful routes, so the architecture diagram's "REST" holds. We need no REST-only features (usage plans, request validation models). |
+| D-004 | 2026-12-18 | **AWS SAM** for IaC (`infra/template.yaml`), Lambdas bundled by our own esbuild script (`backend/scripts/build.mjs`) into `backend/dist/<fn>/index.mjs`, which SAM `CodeUri` points at. | SAM is the simplest IaC for Lambda + API GW + DynamoDB, with a single YAML file. Our own esbuild build avoids SAM's esbuild BuildMethod quirks with workspaces and lets us test bundles locally. Run `npm run build -w backend` before `sam build`/`sam deploy`. |
+| D-005 | 2026-12-18 | **Priority formula exactly as specified**, a pure function in `domain/scoring.ts`, with a per-factor breakdown stored and returned for UI explanation. | Explainability is a product requirement. Weights live in `SCORE_WEIGHTS` so an NGO can tune them in one place. |
+| D-006 | 2026-12-18 | **Rule-based extractor first, Bedrock later, with the rules as a permanent fallback.** Every request stores `extraction_method`. | Typed reports work with zero AWS access. If Bedrock is unavailable, throttled or returns invalid JSON, ingestion still succeeds. This is a real heuristic, not a mock, and the UI says which method was used. |
+| D-007 | 2026-12-18 | **Scores are recomputed at read time** in `GET /requests` (the waiting-time term grows continuously). The stored `score` is the score at last write. | Ranking stays correct without EventBridge. Phase 6's EventBridge job adds escalation and notifications, and refreshes stored scores for other consumers. |
+| D-008 | 2026-12-18 | **confidenceBonus = 5 × (reports_count − 1).** | The brief says "+5 per independent *duplicate* report", so the first report gets no bonus. |
+| D-009 | 2026-12-18 | **Unknown temperature contributes 0**, and the reason says "temperature unknown". Weather failures never fail ingestion (2.5 s timeout). | Failing a report because a free weather API is down would lose real reports. |
+| D-010 | 2026-12-18 | **Privacy by default on the list endpoint:** without a JWT `sub` claim, coordinates are rounded to 2 dp (~1.1 km) and raw report text is removed. Distance is still computed server-side on exact coordinates. | This follows the rule "exact locations are visible only to logged-in volunteers". Until Phase 3, all callers are anonymous, so all see approximate locations. |
+| D-011 | 2026-12-18 | **Repository interface + DI factories** (`make…Handler(getDeps)`). `MemoryRequestRepository` is for local dev and tests only and throws inside Lambda (`AWS_LAMBDA_FUNCTION_NAME` check). | Handlers can be tested without AWS. Real DynamoDB code is verified against DynamoDB Local (`tests/dynamo.integration.test.ts`). |
+| D-012 | 2026-12-18 | **DynamoDB keys:** Requests PK `id` + GSI (`status`, `created_at`); Claims PK `request_id` (one claim per request); Stock PK `collection_point` + SK `item`; Volunteers PK `id` (= Cognito `sub`). | The main access pattern is "all OPEN requests". A status GSI is enough at city scale: we fetch at most 500 and rank in Lambda. A geohash index can come later if needed. |
+| D-013 | 2026-12-18 | **Region ap-south-1 (Mumbai)** by default. | Users are in India and Transcribe supports hi-IN there. Confirm Bedrock model availability in this region in Phase 2; cross-region inference is acceptable. |
+| D-014 | 2026-12-18 | **No UI framework / CSS library.** Plain CSS with variables, mobile-first, 44 px touch targets. | Fewer dependencies and fast load on cheap phones. |
+| D-015 | 2026-12-18 | Tables use **`DeletionPolicy: Retain`** and CloudFormation-generated names. | Deleting the stack must not destroy real reports. Generated names avoid collisions. |
+| D-016 | 2026-12-18 | **Lambda bundles mark `@aws-sdk/*` external** (provided by the nodejs22.x runtime). | Smaller bundles, faster cold starts. |
+| D-017 | 2026-12-18 | **When `DYNAMODB_ENDPOINT` is set, the DynamoDB client uses dummy `local` credentials.** | This never sends real AWS keys to a local emulator. DynamoDB Local also rejects some real key formats. |

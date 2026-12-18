@@ -1,0 +1,72 @@
+# TASKS: project checklist
+
+Legend: `[ ]` Not started · `[~]` In progress · `[x]` Completed · `[!]` Blocked
+
+MVP priority: **REPORT → EXTRACT → RANK → CLAIM → DELIVERED**. When short on time, cut voice first, then stock, then
+EventBridge re-ranking.
+
+## Phase 0: Project setup and handoff system
+- [x] Inspect repository (empty at start)
+- [x] Create PROJECT_CONTEXT.md, DEVELOPMENT_STATUS.md, HANDOFF.md, DECISIONS.md, TASKS.md
+- [x] npm workspaces monorepo (backend, frontend), git init
+- [x] README.md
+- [ ] Push to a GitHub remote (**user action**: the sandbox repo is local only)
+
+## Phase 1: Foundation ✅
+- [x] React + TypeScript (Vite) project
+- [x] Folder structure (domain / repositories / services / handlers / lib)
+- [x] Frontend routing: /, /report, /requests, /coordinator, 404
+- [x] Responsive UI (desktop + mobile verified with Playwright screenshots)
+- [x] AWS SAM template: 4 DynamoDB tables, HTTP API, Lambdas, least-privilege IAM (cfn-lint clean)
+- [x] DynamoDB Local script creating the same tables (`backend/scripts/create-local-tables.ts`)
+- [x] Typed report submission: `POST /reports` + Report page
+- [x] Rule-based Hinglish/English extraction (people, need, place, urgency words)
+- [x] Open-Meteo temperature lookup with graceful failure
+- [x] Explainable priority scoring + breakdown UI
+- [x] Ranked request listing: `GET /requests` (read-time rescoring, distance, privacy coarsening) + Volunteer page
+- [x] Local dev server running the real Lambda handlers
+- [x] Tests: 28 unit/handler tests + 2 DynamoDB Local integration tests (backend), 3 frontend
+
+## Phase 2: Backend and AI
+- [ ] **Deploy the Phase 1 stack to AWS** (`sam deploy --guided`). Needs user AWS credentials; ask before deploying
+- [ ] Bedrock extractor (`backend/src/services/bedrockExtractor.ts`): Converse API, strict JSON prompt, zod validation, fallback to rules on any error
+- [ ] Confirm Bedrock model access + region; add `bedrock:InvokeModel` (single model ARN) to the CreateReport role
+- [ ] Nominatim geocoding of `place_text` when no coordinates are given (bounded to the configured city; User-Agent; ≤1 req/s; cache)
+- [ ] Make lat/lon optional in `createReportSchema` when geocoding succeeds; return 422 if no location can be resolved
+- [ ] Reporter transcript/extraction correction (edit people/need before confirming)
+- [ ] Budget alert documented for Bedrock
+
+## Phase 3: Volunteer workflow
+- [ ] Cognito user pool + app client (SAM), groups `volunteers`, `coordinators`
+- [ ] HTTP API JWT authorizer on protected routes
+- [ ] Frontend auth (hosted UI or `amazon-cognito-identity-js`; decide and log in DECISIONS)
+- [ ] `POST /volunteers` register profile; `verified=false` until a coordinator verifies
+- [ ] `POST /requests/{id}/claim`: TransactWrite: Requests update `ConditionExpression status = OPEN` + Claims put `attribute_not_exists(request_id)`; 409 on conflict; must be verified
+- [ ] `POST /requests/{id}/deliver`: only the claimer; condition `status = CLAIMED AND claimed_by = :me`; optional note
+- [ ] Volunteer "My claims" view; enable Claim button in RequestCard
+- [ ] Concurrent claim test (DynamoDB Local, `Promise.all` of 10 claims → exactly 1 succeeds)
+
+## Phase 4: Voice reports
+- [ ] S3 bucket (private, SSE, 1-day lifecycle expiry as safety net), CORS for PUT
+- [ ] `POST /uploads/voice` → pre-signed PUT URL (content-type + size limit)
+- [ ] Transcribe job (hi-IN / en-IN; identify-language if available), poll or EventBridge on completion
+- [ ] Editable transcript in UI before submit
+- [ ] Delete audio object after transcription
+
+## Phase 5: Maps and coordinator dashboard
+- [ ] Leaflet + OSM tiles; pin picker on Report page
+- [ ] Colour-coded request markers (bands from `frontend/src/lib/format.ts`)
+- [ ] Coordinator dashboard: requests by status, volunteers, verify volunteer
+- [ ] Stock management (`GET/PUT /stock`)
+
+## Phase 6: Advanced
+- [ ] Duplicate detection: OPEN request within ~150 m and 2 h → merge (reports_count+1, append source_text), conditional update
+- [ ] EventBridge (rate 10 min) → re-rank + escalate long-waiting critical requests
+- [ ] SNS / in-app notifications
+
+## Phase 7: Testing and deployment
+- [ ] 40 simulated sample reports (`is_simulated=true`) seed script
+- [ ] End-to-end workflow tests (Playwright)
+- [ ] API validation / error handling review
+- [ ] Amplify Hosting deploy (SPA rewrite rule `/<*>` → `/index.html`)
+- [ ] README architecture diagram + demo script (< 3 min)

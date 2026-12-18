@@ -1,0 +1,222 @@
+# PROJECT_CONTEXT: Last Warm Mile
+
+> Read this first. It is the source of truth for **what** the system is. For **where development stands**, read
+> `DEVELOPMENT_STATUS.md`; for **how to continue**, read `HANDOFF.md`; for **why** things are built this way, read
+> `DECISIONS.md`.
+
+## 1. What it is
+
+A platform that turns messy reports ("2 log station gate ke paas, kambal nahi hai") into a **ranked list of who needs
+help first tonight**, then lets the nearest verified volunteer claim and deliver.
+
+| Role | Auth | Does |
+|---|---|---|
+| Reporter | none | Submits a text (later: voice) report and a location |
+| Volunteer | Cognito (Phase 3) | Sees ranked requests, claims one, marks it delivered |
+| Coordinator | Cognito group (Phase 3/5) | Sees map, volunteers and stock |
+
+**Core MVP loop (top priority):** REPORT → EXTRACT → RANK → VOLUNTEER CLAIM → DELIVERED.
+**Scope:** one city, one main need type (blankets), one working loop.
+
+## 2. Architecture
+
+```
+ Reporter (text / voice)                 Volunteer / Coordinator
+        |                                         |
+        v                                         v
+ +-------------------------------------------------------------+
+ |  React + TypeScript (Vite) on AWS Amplify Hosting            |
+ |  Leaflet + OpenStreetMap (Phase 5)                           |
+ +------------------------------+------------------------------+
+                                | HTTPS (JSON)
+                    API Gateway **HTTP API** (payload v2)
+                                |
+   POST /reports   GET /requests   POST /requests/{id}/claim   POST /requests/{id}/deliver   ...
+        |               |                    |                         |
+     Lambda          Lambda               Lambda                    Lambda          (Node.js 22, arm64)
+        |
+        +--> extraction: Bedrock (Phase 2) → falls back to rule-based extractor (exists now)
+        +--> Open-Meteo: temperature at lat/lon (exists now)
+        +--> Nominatim geocoding of place text (Phase 2)
+        +--> duplicate merge ≈150 m / 2 h (Phase 6)
+        +--> DynamoDB
+                  ^
+   EventBridge (every 10 min) → Lambda re-rank + escalate → SNS (Phase 6)
+   S3 voice notes → Transcribe hi-IN / en-IN (Phase 4)
+   Cognito user pool: volunteers + coordinators (Phase 3)
+```
+
+## 3. Technology stack
+
+| Layer | Choice | Status |
+|---|---|---|
+| Frontend | React 19 + TypeScript + Vite 8 + react-router 7, plain CSS | ✅ in use |
+| Hosting | AWS Amplify Hosting | ⏳ not deployed |
+| API | API Gateway HTTP API (SAM `AWS::Serverless::HttpApi`) | ✅ defined in `infra/template.yaml`, not deployed |
+| Compute | AWS Lambda, Node.js 22, arm64, bundled with esbuild | ✅ code + bundles |
+| DB | DynamoDB on-demand, 4 tables | ✅ defined; tested against DynamoDB Local |
+| Validation | zod 4 | ✅ |
+| AI extraction | Amazon Bedrock | ⏳ Phase 2 (rule-based extractor in use now) |
+| Weather | Open-Meteo (free, no key) | ✅ code; live call not verifiable in dev sandbox |
+| Geocoding | OSM Nominatim | ⏳ Phase 2 |
+| Auth | Amazon Cognito | ⏳ Phase 3 |
+| Voice | S3 pre-signed upload + Amazon Transcribe | ⏳ Phase 4 |
+| Maps | Leaflet + OpenStreetMap tiles | ⏳ Phase 5 |
+| Jobs / alerts | EventBridge + SNS | ⏳ Phase 6 |
+| IaC | AWS SAM (`infra/template.yaml`), validated with cfn-lint | ✅ |
+| Tests | Vitest (backend + frontend), Playwright available for UI smoke | ✅ |
+
+TypeScript 7 (native compiler) is installed. Keep `moduleResolution: "Bundler"`; avoid removed legacy options (`baseUrl`, `node10`).
+
+## 4. Directory structure
+
+```
+last-warm-mile/
+├── PROJECT_CONTEXT.md  DEVELOPMENT_STATUS.md  HANDOFF.md  DECISIONS.md  TASKS.md  README.md
+├── package.json                 # npm workspaces: backend, frontend; root scripts (check/test/build)
+├── backend/
+│   ├── src/
+│   │   ├── domain/              # PURE logic, no I/O
+│   │   │   ├── types.ts         # AssistanceRequest, ExtractedReport, statuses, needs
+│   │   │   ├── scoring.ts       # computeScore(): the explainable priority formula
+│   │   │   ├── ruleExtractor.ts # Hinglish/English heuristic extractor (fallback for Bedrock)
+│   │   │   ├── validation.ts    # zod schemas for API input
+│   │   │   └── geo.ts           # haversine distance, coordinate coarsening
+│   │   ├── repositories/        # storage port + adapters
+│   │   │   ├── requestRepository.ts        # interface
+│   │   │   ├── dynamoRequestRepository.ts  # REAL DynamoDB
+│   │   │   └── memoryRequestRepository.ts  # local dev/tests ONLY (refused inside Lambda)
+│   │   ├── services/
+│   │   │   ├── requestService.ts # ingestReport(), rescore(), listRankedRequests()
+│   │   │   └── weather.ts        # Open-Meteo client (null on failure)
+│   │   ├── handlers/            # one file = one Lambda (export `handler`, plus `make…Handler` for DI/tests)
+│   │   │   ├── createReport.ts  # POST /reports
+│   │   │   ├── listRequests.ts  # GET /requests
+│   │   │   └── health.ts        # GET /health
+│   │   ├── lib/
+│   │   │   ├── http.ts          # json(), parseJsonBody(), HttpError, withErrors()
+│   │   │   └── config.ts        # env → repository wiring
+│   │   └── local/server.ts      # local HTTP server running the real handlers (API Gateway v2 events)
+│   ├── scripts/
+│   │   ├── build.mjs            # esbuild → backend/dist/<handler>/index.mjs
+│   │   └── create-local-tables.ts # creates the 4 tables in DynamoDB Local (same schema as SAM)
+│   └── tests/                   # vitest: scoring, extractor, handlers, dynamo integration (opt-in)
+├── frontend/
+│   ├── src/
+│   │   ├── main.tsx, App.tsx, styles.css
+│   │   ├── pages/               # HomePage, ReportPage, RequestsPage, CoordinatorPage (placeholder), NotFoundPage
+│   │   ├── components/          # RequestCard, ScoreBreakdown, StatusMessage
+│   │   └── lib/                 # api.ts, types.ts (mirror of backend types), format.ts, useGeolocation.ts
+│   ├── vite.config.ts           # dev proxy /api → http://localhost:3001
+│   └── .env.example
+├── infra/
+│   ├── template.yaml            # SAM: tables, HTTP API, Lambdas, least-privilege IAM
+│   └── samconfig.toml           # stack last-warm-mile, region ap-south-1
+(no repo-level scripts/ yet)
+```
+
+## 5. Data model (DynamoDB)
+
+All tables are on-demand, SSE enabled, `DeletionPolicy: Retain`. CloudFormation generates the physical names (see stack outputs).
+
+### Requests (`RequestsTable`): PK `id` (S)
+GSI `status-created_at-index`: PK `status`, SK `created_at`, projection ALL.
+
+| Attribute | Type | Notes |
+|---|---|---|
+| id | S | UUID |
+| lat, lon | N | Exact location (only shown to authenticated callers) |
+| people | N | 1–50 |
+| need | S | blanket, food, medicine, shelter, clothing, other |
+| place_text | S/null | e.g. "station gate" |
+| status | S | `OPEN` → `CLAIMED` → `DELIVERED` |
+| reports_count | N | 1 + merged duplicates |
+| score | N | Stored at write time; **recomputed at read time** |
+| reason | S | e.g. "4°C now, 2 people, waiting 3 h" |
+| score_breakdown | M | temp_weight, people_weight, wait_weight, confidence_bonus |
+| temp_c | N/null | °C from Open-Meteo at report time |
+| urgency_words | L | e.g. ["shivering","old"] (displayed, not scored) |
+| source_texts | L | Raw report texts (hidden from anonymous callers) |
+| extraction_method | S | `rules` or `bedrock` |
+| is_simulated | BOOL | Demo data, labelled SIMULATED in the UI |
+| created_at, updated_at | S | ISO-8601 UTC |
+| claimed_by, claimed_at, delivered_at | S | Phase 3 |
+
+### Volunteers (`VolunteersTable`): PK `id` (Cognito `sub`)
+id, name, verified (BOOL), last_location ({lat, lon, at}), active (BOOL). Used from Phase 3.
+
+### Claims (`ClaimsTable`): PK `request_id`
+request_id, volunteer_id, claimed_at, delivered_at, note. One claim per request (Phase 3).
+
+### Stock (`StockTable`): PK `collection_point`, SK `item`
+collection_point, item, quantity. Used from Phase 5.
+
+## 6. Priority score
+
+```
+score           = tempWeight + peopleWeight + waitWeight + confidenceBonus
+tempWeight      = max(0, 10 - tempC) * 4          (0 if temperature unknown)
+peopleWeight    = min(people, 6) * 3
+waitWeight      = hoursWaiting * 5                 (hours since created_at, fractional)
+confidenceBonus = 5 * (reports_count - 1)
+```
+Implemented in `backend/src/domain/scoring.ts`, rounded to 0.1. `GET /requests` recomputes scores at read time so the
+waiting time is always current (see DECISIONS D-007). Frontend bands: ≥50 critical, ≥35 high, ≥20 medium, else low.
+
+## 7. API endpoints
+
+| Method | Path | Auth | Status | Description |
+|---|---|---|---|---|
+| GET | /health | none | ✅ | Liveness |
+| POST | /reports | none | ✅ | Body `{text (5–1000 chars), lat, lon, people?}` → 201 `{request:{id, people, need, place_text, urgency_words, score, reason, score_breakdown, temp_c, extraction_method, status, created_at}}` |
+| GET | /requests | optional JWT | ✅ | Query `status=OPEN\|CLAIMED\|DELIVERED (default OPEN)`, `lat`+`lon` (for distance), `limit 1–200 (default 50)` → `{requests: RankedRequest[], generated_at}`. Anonymous: coords rounded to 2 dp (~1 km), `source_texts` empty. With JWT `sub`: exact. |
+| POST | /requests/{id}/claim | volunteer JWT | ⏳ P3 | Conditional update `status = OPEN` |
+| POST | /requests/{id}/deliver | volunteer JWT | ⏳ P3 | Only the claimer |
+| POST | /volunteers | JWT | ⏳ P3 | Register profile |
+| POST | /uploads/voice | none | ⏳ P4 | Pre-signed S3 URL |
+| GET/PUT | /stock | coordinator | ⏳ P5 | Stock panel |
+
+Errors: `{error: string, details?: string[]}` with 400 (validation), 404, 413, 500 (no internals leaked).
+
+## 8. Environment variables
+
+### Backend (Lambda / local server)
+| Var | Required | Default | Purpose |
+|---|---|---|---|
+| REQUESTS_TABLE | in AWS | — | Requests table name (SAM sets it) |
+| STORAGE_MODE | no | `dynamodb` (Lambda); local server defaults to `memory` | `memory` is refused inside Lambda |
+| DYNAMODB_ENDPOINT | no | — | DynamoDB Local URL; when set, dummy creds are used |
+| LOCAL_DATA_FILE | no | `backend/.local-data/requests.json` | memory-mode persistence |
+| PORT | no | 3001 | local server port |
+| ALLOWED_ORIGIN | no | `*` | local server CORS |
+| AWS_REGION | in AWS | set by Lambda | |
+
+### Frontend (Vite, build-time, **public**: never put secrets here)
+| Var | Purpose |
+|---|---|
+| VITE_API_BASE_URL | API Gateway base URL (SAM output `ApiUrl`). Unset in dev → `/api` proxy |
+
+### SAM parameters
+`AllowedOrigin` (CORS origin; set to the Amplify domain in production).
+
+## 9. AWS resources
+
+**Created in AWS so far: NONE.** Everything is defined in `infra/template.yaml` but not deployed (no AWS CLI/SAM or
+account credentials in the dev sandbox). Planned stack: `last-warm-mile` in `ap-south-1` (Mumbai).
+
+| Logical ID | Type | Deployed? |
+|---|---|---|
+| RequestsTable, VolunteersTable, ClaimsTable, StockTable | DynamoDB | no |
+| HttpApi | API Gateway HTTP API | no |
+| HealthFunction, CreateReportFunction, ListRequestsFunction | Lambda | no |
+| Amplify app, Cognito, S3, Bedrock access, EventBridge, SNS | — | not defined yet |
+
+IAM: each function has only the actions it needs (`dynamodb:PutItem` on Requests; `dynamodb:Query` on the status GSI).
+
+## 10. Safety and privacy rules (non-negotiable)
+
+- No photos and no names of people sleeping outside; UI asks reporters not to include names.
+- Exact locations and raw report text only for authenticated volunteers/coordinators.
+- Voice files deleted right after transcription (Phase 4; also an S3 lifecycle rule as a safety net).
+- All demo data has `is_simulated = true` and is labelled SIMULATED in the UI.
+- No AWS credentials in frontend code; all AWS calls go through Lambda.
