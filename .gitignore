@@ -9,3 +9,4 @@ coverage/
 .DS_Store
 backend/.local-data/
 .dynamodb-local/
+*.tsbuildinfo
