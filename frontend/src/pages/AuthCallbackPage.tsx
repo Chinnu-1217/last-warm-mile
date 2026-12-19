@@ -28,11 +28,15 @@ export default function AuthCallbackPage() {
 
   if (error) {
     return (
-      <section>
+      <section className="page page--form">
         <ErrorBox title="Could not sign you in">{error}</ErrorBox>
         <p><Link to="/">Back to home</Link></p>
       </section>
     );
   }
-  return <Spinner label="Signing you in…" />;
+  return (
+    <div className="page page--form">
+      <Spinner label="Signing you in…" />
+    </div>
+  );
 }
