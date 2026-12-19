@@ -1,8 +1,9 @@
 # PROJECT_CONTEXT: Last Warm Mile
 
 > Read this first. It is the source of truth for **what** the system is. For **where development stands**, read
-> `DEVELOPMENT_STATUS.md`; for **how to continue**, read `HANDOFF.md`; for **why** things are built this way, read
-> `DECISIONS.md`.
+> [development/DEVELOPMENT_STATUS.md](development/DEVELOPMENT_STATUS.md); for **how to continue**, read
+> [development/HANDOFF.md](development/HANDOFF.md); for **why** things are built this way, read [DECISIONS.md](DECISIONS.md).
+> (These notes moved from the repository root into `docs/` in December 2026; code comments still cite them by file name.)
 
 ## 1. What it is
 
@@ -72,7 +73,8 @@ TypeScript 7 (native compiler) is installed. Keep `moduleResolution: "Bundler"`;
 
 ```
 last-warm-mile/
-├── PROJECT_CONTEXT.md  DEVELOPMENT_STATUS.md  HANDOFF.md  DECISIONS.md  TASKS.md  README.md
+├── README.md
+├── docs/                        # PROJECT_CONTEXT, DECISIONS, architecture, testing, demo; development/ = HANDOFF, TASKS, DEVELOPMENT_STATUS
 ├── package.json                 # npm workspaces: backend, frontend; root scripts (check/test/build)
 ├── backend/
 │   ├── src/

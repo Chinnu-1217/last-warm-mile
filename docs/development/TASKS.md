@@ -1,5 +1,9 @@
 # TASKS: project checklist
 
+> **Historical engineering notes.** Kept as written during development (including the notes for AI coding sessions).
+> Phase status and next steps below may be out of date: the current overview is the [README](../../README.md) and the
+> test record is [docs/TESTING.md](../TESTING.md). Files named here without a folder now live in `docs/` or `docs/development/`.
+
 Legend: `[ ]` Not started · `[~]` In progress · `[x]` Completed · `[!]` Blocked
 
 MVP priority: **REPORT → EXTRACT → RANK → CLAIM → DELIVERED**. When short on time, cut voice first, then stock, then

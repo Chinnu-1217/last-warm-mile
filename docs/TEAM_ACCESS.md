@@ -49,6 +49,6 @@ the user pool id is in the stack outputs) → assign it to the teammate's Identi
 ## 3. Work on the code (developers)
 - GitHub: the repo owner adds them under **Settings → Collaborators** on `Chinnu-1217/last-warm-mile`.
 - Local development needs **no AWS access**: `npm install`, `npm run dev:api`, `npm run dev:web` (simulated DEV
-  volunteers, in-memory data). See README and HANDOFF.md.
+  volunteers, in-memory data). See README and docs/development/HANDOFF.md.
 - Deploying needs AWS access in this account (Identity Center user with a deploy permission set). Keep the number of
   people who can deploy small. Run `bash scripts/deploy.sh` (full) or `bash scripts/deploy-frontend.sh` (frontend only).

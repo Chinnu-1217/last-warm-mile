@@ -1,93 +1,108 @@
 # Last Warm Mile
 
-Turns messy reports such as *"2 log station gate ke paas, kambal nahi hai"* into a **ranked, explainable list of who
-needs help first tonight**, so the nearest verified volunteer can claim and deliver.
+**Anyone in Varanasi can report a winter relief need without an account. Verified volunteers see a ranked, explainable queue, claim a request and confirm delivery.**
 
-> **Status:** All 7 phases are complete in code; Phases 1–3 are **live on AWS (ap-south-1)** and 4–7 go live with
-> the next `bash scripts/deploy.sh`. Covered: report → extraction → explainable
-> ranking → claim → delivered, Cognito sign-in, coordinator dashboard (verification, release/close, maps, stock),
-> duplicate merging, 10-minute alerts, and voice reports (Hindi/English via Amazon Transcribe). Claude extraction on Bedrock is coded but
-> blocked by an AWS account restriction, so live reports use the rule-based parser (labelled in the app).
-> Details: [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md). Demo walkthrough: [docs/DEMO.md](docs/DEMO.md).
+<!-- OWNER: before submitting, add the verified YouTube demo link here, and link the live app only if it runs this version. -->
 
-## Quick start
-```bash
-npm install
-npm run dev:api     # terminal 1: local API on http://localhost:3001
-npm run dev:web     # terminal 2: open http://localhost:5173
-npm run check       # typecheck + tests + build
+![The volunteer queue: ranked requests on the left, the Varanasi map on the right, with the priority breakdown open on the top card. Local development build, simulated data.](docs/images/volunteer-queue.png)
+
+<sub>Local development build with clearly labelled SIMULATED requests. Base-map tiles were not loaded in the capture environment.</sub>
+
+## One report, one response
+
+A passerby types or says *“Assi Ghat par do logon ko kambal chahiye.”* (two people at Assi Ghat need blankets). The app turns it into a structured request: **blankets, 2 people, near Assi Ghat**, with tonight’s temperature and an explained priority. If someone already reported the same need at the same spot within two hours, the new report **merges** into that request, which raises its priority. An exact repeat is recognised and not counted twice.
+
+Volunteers see why each request ranks where it does:
+
+```
+priority = max(0, 10 − °C) × 4  +  min(people, 6) × 3  +  hours waiting × 5  +  5 × extra independent reports
 ```
 
-Local dev has no Cognito: a **DEV** picker in the header simulates volunteers (dev builds only; the local API is the
-only thing that accepts it). For the full claim loop on real DynamoDB, see HANDOFF.md → Commands.
+A verified volunteer claims a request. If two volunteers tap at the same moment, a DynamoDB conditional write lets exactly one win, and the other is told straight away. The volunteer records the supplies they collect from a collection point, then confirms delivery. Coordinators see what is stuck, verify new volunteers, release stalled claims and keep stock counts honest.
 
-## Team access
-**Live app: https://main.d8owy1s2yakvw.amplifyapp.com** (after `bash scripts/deploy.sh`, the printed **AppUrl**). Teammates need no AWS
-account to use it. How to verify them, give coordinators limited console access, or add developers:
-[docs/TEAM_ACCESS.md](docs/TEAM_ACCESS.md).
+| Report (phone, no sign-in) | Coordinator dashboard |
+|---|---|
+| ![Report form on a phone: “What did you see?”, a Hinglish report typed in, a voice button and location choices.](docs/images/report-phone.png) | ![Coordinator dashboard: needs-attention box, open, claimed and needs-attention counts, and the Varanasi map.](docs/images/coordinator.png) |
 
-## Volunteers and verification
-1. A volunteer clicks **Volunteer sign in**, creates an account on the Cognito sign-in page (email verified by
-   Cognito) and sets a display name on **Profile**. They can browse requests but cannot claim yet.
-2. A coordinator verifies them in the app: **Coordinator** tab → **Volunteers** → **Verify**. (The first coordinator is
-   added once in the AWS console: Cognito → user pool `last-warm-mile` → Users → **Add user to group** → `coordinators`.)
-3. The volunteer signs out and in again (or waits up to about an hour); they can now claim and see exact locations.
+## What is in the app
 
-## How ranking works
-```
-score = max(0, 10 - tempC) * 4  +  min(people, 6) * 3  +  hoursWaiting * 5  +  5 * extraReports
-```
-Every card shows the reason, for example *"4°C now, 2 people, waiting 3 h"*, and a per-factor breakdown bar.
+- **Anonymous reporting** in Hindi, English or Hinglish. You can type, or speak for up to 60 seconds (Amazon Transcribe). The audio is deleted after transcription and you edit the text before sending. A location is optional: use your current location, drop a pin on the map, or just name the place.
+- **Explainable ranking.** Every card shows the server’s reason (for example *“7°C now, 8 people, waiting 2.8 h”*). A “Why this priority?” panel shows the per-factor breakdown and says whether rules or Amazon Bedrock read the report.
+- **The Varanasi pilot.** The queue starts on Varanasi. “Within 5 km” and “Within 10 km” turn on once you share a location inside the city. If you open the app from elsewhere, you still see the Varanasi queue, and the map never zooms out to include your location.
+- **One list, one map.** Cards and markers come from the same filtered list. The map refits only when the set of requests changes, never on the minute-by-minute refresh. On phones it’s a List / Map toggle.
+- **Privacy by role.** The public and unverified accounts see roughly 1 km areas and no report text. Exact locations and directions are shown only to verified volunteers and coordinators.
+- **Coordinator tools.** A needs-attention box (critical and unclaimed for 30+ minutes, or claimed for 2+ hours), counts from the loaded lists, a review list for reports outside the pilot area, release and close (with a reason), volunteer verification, and collection-point stock with conflict-safe edits.
+- **Alerts.** Every 10 minutes a scheduled check emails coordinators through SNS, once per request.
 
 ## Architecture
-```mermaid
-flowchart LR
-  subgraph Browser
-    R[Reporter<br/>no login]
-    V[Volunteer / Coordinator<br/>Cognito sign-in, PKCE]
-  end
-  R & V --> WEB[Amplify Hosting<br/>React SPA, Leaflet + OSM tiles]
-  V -. managed login .-> COG[Cognito user pool<br/>groups: volunteers, coordinators]
-  WEB --> API[API Gateway HTTP API<br/>JWT authorizer, 1 req/s on POST /reports]
-  API --> L1[createReport λ]
-  API --> L2[list / claim / deliver /<br/>release / close λ]
-  API --> L3[volunteers, coordinator, stock λ]
-  WEB -. presigned POST .-> S3[(S3 voice bucket<br/>private, 1-day lifecycle)]
-  API --> L5[voice λ<br/>daily cap] --> TR[Amazon Transcribe<br/>hi-IN / en-IN]
-  L5 --> S3
-  L1 --> BR[Bedrock Claude<br/>daily cap → rules fallback]
-  L1 --> OM[Open-Meteo<br/>temperature]
-  L1 --> NO[Nominatim<br/>city-bounded geocoding]
-  L1 & L2 & L3 --> DB[(DynamoDB<br/>Requests, Claims, Volunteers,<br/>Stock, Usage)]
-  L3 --> COG
-  SCH[EventBridge Scheduler<br/>every 10 min] --> L4[scheduledCheck λ]
-  L4 --> DB
-  L4 --> SNS[SNS topic] --> MAIL[Coordinator email]
-```
-- **Ranking is computed at read time**, so waiting time is always current. Claims, releases, deliveries, merges,
-  stock changes and alerts use **DynamoDB conditional writes or transactions**, so two people can never win the
-  same request, oversell stock or send an alert twice.
-- **Privacy:** the public list shows ~1 km areas and no report text; exact locations only for the `volunteers` /
-  `coordinators` groups. Alert emails contain no coordinates or report text.
-- Data model, API table and env vars: [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md). Why: [DECISIONS.md](DECISIONS.md).
 
-## Deploy and operate (owner)
+![System design: React on Amplify, Cognito, API Gateway, Lambda, DynamoDB, S3 and Transcribe for voice, EventBridge Scheduler with SNS for alerts](docs/architecture.png)
+
+React and Vite on AWS Amplify call an API Gateway HTTP API backed by AWS Lambda (TypeScript). DynamoDB stores requests, claims, volunteers and stock. Cognito hosted sign-in (PKCE) and its `volunteers` and `coordinators` groups control who can claim and who sees exact locations. Voice uses presigned uploads to a private S3 bucket and Amazon Transcribe. EventBridge Scheduler, Lambda and SNS send the alerts. Infrastructure is defined in AWS SAM ([infra/template.yaml](infra/template.yaml)).
+
+The detailed data flow, reliability choices and configuration limits are in [docs/architecture.md](docs/architecture.md).
+
+## Run it locally
+
+You need Node 20 or later and npm. Run these from the repository root:
+
 ```bash
-bash scripts/deploy.sh                          # build, test, sam deploy, upload the web app, live smoke test
-bash scripts/subscribe-alerts.sh you@example.org # coordinator alert emails (confirm the AWS email)
-bash scripts/seed-demo.sh                       # 40 SIMULATED demo reports;  --remove deletes them again
+npm ci
+npm run dev:api     # terminal 1: local API on http://localhost:3001 (in-memory store)
+npm run dev:web     # terminal 2: open http://localhost:5173
 ```
 
-## Project docs
-| File | Purpose |
+Local development has no Cognito. A **DEV** picker in the header switches between simulated users: two verified volunteers, one unverified user and one coordinator. It exists only in development builds, and only the local API accepts it. The local API has no place-name geocoder, so drop a pin (or use “Enter coordinates manually”) when you report.
+
+To fill the local store with 40 clearly labelled SIMULATED Varanasi reports, run this from `backend/`:
+
+```bash
+STORAGE_MODE=memory npx tsx scripts/seed-demo.ts
+```
+
+Then restart `npm run dev:api`. `--remove` deletes only the simulated requests.
+
+## Checks
+
+```bash
+npm run check       # typecheck, unit tests and production build for backend and frontend
+```
+
+The browser flows in [scripts/e2e/](scripts/e2e) cover claims and the 409 conflict, coordinator tools, stock conflicts, voice, and Cognito PKCE. Each one lists its prerequisites at the top of the file. What was run for this version, and what wasn't, is recorded in [docs/TESTING.md](docs/TESTING.md).
+
+## Status and limitations
+
+- The development notes record Phases 1–3 as deployed to AWS (ap-south-1). Later phases and this interface redesign deploy with the next `bash scripts/deploy.sh`. Owner: confirm the live state before linking it.
+- Amazon Bedrock extraction is implemented, but it is blocked by an account restriction on the current AWS account. Live reports therefore use the rule-based parser, and the app labels them that way.
+- The Varanasi filter runs in the browser, on the up-to-50 ranked requests the API returns. The server does not enforce the pilot boundary.
+- Demo data is simulated and labelled **SIMULATED** everywhere it appears. It demonstrates the workflow and does not measure real-world impact.
+
+## Documentation
+
+| Document | What it covers |
 |---|---|
-| [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) | Architecture, schema, API, env vars, AWS resources |
-| [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) | What works, test results, known bugs |
-| [HANDOFF.md](HANDOFF.md) | How to continue development (new contributor or new AI session) |
-| [DECISIONS.md](DECISIONS.md) | Why things are built this way |
-| [TASKS.md](TASKS.md) | Checklist by phase |
+| [docs/architecture.md](docs/architecture.md) | Data flow, reliability and privacy choices, configuration |
+| [docs/DEMO.md](docs/DEMO.md) | A walkthrough under 3 minutes |
+| [docs/TESTING.md](docs/TESTING.md) | Checks run for this version, with skipped items and why |
+| [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md) | Data model, API routes, environment variables, AWS resources |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Architecture decision log |
+| [docs/TEAM_ACCESS.md](docs/TEAM_ACCESS.md) | Verifying volunteers, coordinator access, adding developers |
+| [docs/PRE_DEPLOY_AUDIT.md](docs/PRE_DEPLOY_AUDIT.md) | Security and cost review before the first deploy |
+| [docs/development/](docs/development) | Historical engineering notes: handoff, task list, status log |
+
+**Deploy and operate (owner only, needs AWS credentials):** `bash scripts/deploy.sh` builds, tests, deploys and smoke-tests. `bash scripts/subscribe-alerts.sh <email>` sets up alert email. `bash scripts/seed-demo.sh [--remove]` adds or removes simulated data in the deployed tables. See [docs/TEAM_ACCESS.md](docs/TEAM_ACCESS.md).
 
 ## Safety
-No photos or names of people sleeping outside. Exact locations are only for verified volunteers and coordinators.
-Demo data is labelled SIMULATED and removable in one command. Voice recordings go to a private bucket and are
-deleted right after transcription (with a 1-day lifecycle as a backstop); reporters check the text before sending.
+
+No photos or names of people sleeping outside. Exact locations are only for verified volunteers and coordinators. Voice recordings go to a private bucket and are deleted right after transcription.
+
+## Team and credits
+
+<!-- OWNER: add team members, their roles and contributions, and the AI tools you used and what each did. -->
+
+Built for AWS WinterHack 2026.
+
+- Illustration *Warmth at the Varanasi Ghats*: AI-generated for this project (owner to confirm the tool and the attribution wording).
+- Fonts: [DM Sans](frontend/public/assets/dm-sans-LICENSE.txt) and [Fraunces](frontend/public/assets/fraunces-LICENSE.txt), SIL Open Font License 1.1.
+- Icons adapted from [Lucide](https://lucide.dev) (ISC License, [notice](frontend/src/components/icons-LICENSE.txt)).
+- Maps: [Leaflet](https://leafletjs.com) and [React Leaflet](https://react-leaflet.js.org). Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Temperature from [Open-Meteo](https://open-meteo.com). Geocoding by [Nominatim](https://nominatim.org).

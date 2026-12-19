@@ -1,5 +1,9 @@
 # HANDOFF: continue Last Warm Mile from here
 
+> **Historical engineering notes.** Kept as written during development (including the notes for AI coding sessions).
+> Phase status and next steps below may be out of date: the current overview is the [README](../../README.md) and the
+> test record is [docs/TESTING.md](../TESTING.md). Files named here without a folder now live in `docs/` or `docs/development/`.
+
 > **New Claude account: read this whole file, then `PROJECT_CONTEXT.md`, `DECISIONS.md`, `TASKS.md`.**
 > Then **verify the code matches this file** (step 0 below) before changing anything. If the source code disagrees
 > with this document, the code wins: update the docs first, then continue.

@@ -1,5 +1,9 @@
 # DEVELOPMENT_STATUS
 
+> **Historical engineering notes.** Kept as written during development (including the notes for AI coding sessions).
+> Phase status and next steps below may be out of date: the current overview is the [README](../../README.md) and the
+> test record is [docs/TESTING.md](../TESTING.md). Files named here without a folder now live in `docs/` or `docs/development/`.
+
 _Last updated: 2026-12-19 · deployed · Phase 5.1 (coordinator tools) complete in code, not yet redeployed_
 
 ## Current phase
