@@ -117,3 +117,36 @@ export function setStock(input: { collection_point: string; item: StockItemType;
 export function adjustStock(input: { collection_point: string; item: StockItemType; delta: number }): Promise<{ entry: StockEntry }> {
   return request('/stock/adjust', { method: 'POST', body: JSON.stringify(input) });
 }
+
+export type AudioType = 'audio/webm' | 'audio/ogg' | 'audio/mp4';
+export interface UploadTicket { id: string; url: string; fields: Record<string, string>; max_bytes: number; expires_in: number }
+export type TranscriptStatus =
+  | { id: string; status: 'IN_PROGRESS' }
+  | { id: string; status: 'COMPLETED'; text: string; language: string | null }
+  | { id: string; status: 'FAILED'; reason: string };
+
+export function requestVoiceUpload(type: AudioType): Promise<UploadTicket> {
+  return request('/voice/upload', { method: 'POST', body: JSON.stringify({ type }) });
+}
+
+/** Uploads straight to the private S3 bucket with the presigned POST (S3 enforces size and type). */
+export async function uploadVoice(ticket: UploadTicket, audio: Blob): Promise<void> {
+  const form = new FormData();
+  for (const [k, v] of Object.entries(ticket.fields)) form.append(k, v);
+  form.append('file', audio);
+  let res: Response;
+  try {
+    res = await fetch(ticket.url, { method: 'POST', body: form });
+  } catch {
+    throw new ApiError(0, 'Could not upload the recording. Check your connection and try again.');
+  }
+  if (!res.ok) throw new ApiError(res.status, res.status === 400 ? 'The recording is too short or too long.' : 'Could not upload the recording.');
+}
+
+export function startTranscription(id: string): Promise<{ id: string; status: 'IN_PROGRESS' }> {
+  return request('/voice/transcribe', { method: 'POST', body: JSON.stringify({ id }) });
+}
+
+export function getTranscription(id: string): Promise<TranscriptStatus> {
+  return request(`/voice/transcribe/${encodeURIComponent(id)}`);
+}

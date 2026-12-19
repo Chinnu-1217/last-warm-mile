@@ -1,4 +1,4 @@
-# Demo script (under 3 minutes)
+# Demo script (under 3 minutes; 3:10 with the optional voice step)
 
 Shows the core loop **REPORT → EXTRACT → RANK → CLAIM → DELIVERED**, then what coordinators get. Everything shown is
 real except the clearly labelled **SIMULATED** sample reports.
@@ -31,7 +31,8 @@ After the demo: `bash scripts/seed-demo.sh --remove` deletes all simulated reque
 | 1:50 | C | Coordinator tab: **Needs attention** box | "Coordinators see what is going wrong: a critical request nobody has claimed for 30 minutes, a claim stuck for 2 hours. The same alerts go out by email every 10 minutes." |
 | 2:10 | C | **Release claim** on the stuck one; show **Volunteers** → Verify; show **Stock** summary | "One tap frees a stuck claim. New volunteers are verified here, no AWS console. Stock shows blankets needed versus blankets in hand." |
 | 2:35 | C | Public view (window A → Volunteer page) | "The public sees only approximate areas, never exact locations or report text." |
-| 2:45 | | Close | "Built serverless on AWS, about zero cost when idle, with a daily cap on AI spend. Next: voice reports for people who can't type." |
+| 2:45 | A | Optional: **Speak instead**, say *"do log station ke paas, kambal nahi hai"*, stop | "People who can't type can speak. The audio is deleted the moment it becomes text, and they check the text before sending." |
+| 3:00 | | Close | "Built serverless on AWS, about zero cost when idle, with daily caps on AI and transcription spend." |
 
 ## If something goes wrong
 - **Claim shows "not verified"**: the volunteer needs to sign out and in again after being verified.

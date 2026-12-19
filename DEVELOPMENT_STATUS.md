@@ -16,7 +16,12 @@ _Last updated: 2026-12-19 · deployed · Phase 5.1 (coordinator tools) complete 
 - Frontend: Home, Report (text + device or manual location, example chips, extraction result), Volunteer ranked list (score breakdown bar, reason, tags, distance, auto-refresh), Coordinator placeholder, 404. Loading and error states throughout.
 
 ## In progress
-Nothing is half-finished. **Phases 5, 6 and 7 complete in code** (need `bash scripts/deploy.sh` to go live). Remaining: **Phase 4 (voice)**; Bedrock access (AWS Support); CSP header (D-042).
+Nothing is half-finished. **All 7 phases are complete in code**; 4–7 need `bash scripts/deploy.sh` to go live. Open items: Bedrock access (AWS Support case), live check of voice (S3 + Transcribe) and Cognito claim flow, CSP header (D-042).
+
+### Phase 4 (done 2026-12-19)
+- `services/voice.ts` (AwsVoiceService), `handlers/voice.ts`, `domain/devanagari.ts`, SAM `VoiceBucket` + policy + `VoiceFunction` + `TranscribeDailyLimit` (D-043); `VoiceRecorder` on the Report page.
+- Fixed during testing: the recorder's cancel flag wasn't reset after a StrictMode remount, so recordings were dropped in dev.
+- Fixed a flaky wait in coordinator-flow.cjs ("not verified" contains "verified").
 
 ### Phase 7 (done 2026-12-19)
 - 7.1 simulated demo data (D-041), 7.2 review fixes (D-042), 7.3 README diagram + `docs/DEMO.md`. Tests: backend 120/120 with DynamoDB Local; seed + guarded remove verified in memory and DynamoDB Local.
@@ -108,7 +113,15 @@ uncapped Bedrock spend on the public report route → daily cap, fails closed (D
 deploy-script stack guard (D-033). Audit test run: `npm run check` backend 71 passed | 8 skipped, frontend 14 passed;
 DynamoDB Local 79/79; cfn-lint clean; local SAM transform OK (38 resources); claim-flow + cognito-flow E2E PASS.
 
-## Last successful test results (2026-12-19, Phase 6)
+## Last successful test results (2026-12-19, Phase 4)
+```
+npm run check: backend 121 passed | 15 skipped; frontend 16 passed; 11 Lambda bundles; vite build OK
+DYNAMODB_ENDPOINT=http://localhost:8000 npx vitest run → 136/136
+cfn-lint clean; local SAM transform → 72 resources, cfn-lint clean
+Browser E2E: claim-flow, coordinator-flow (×3), stock-flow, voice-flow (fake mic; S3/Transcribe stubbed) → all PASS, 0 console errors
+Not verified live: real S3 upload + Transcribe (needs the deployed stack)
+```
+## Phase 6 test results (2026-12-19)
 ```
 npm run check: backend 104 passed | 14 skipped; frontend 15 passed; 10 Lambda bundles; vite build OK
 DYNAMODB_ENDPOINT=http://localhost:8000 npx vitest run → 118/118
@@ -144,7 +157,7 @@ Playwright: /requests desktop + mobile, /report submit flow → OK, 0 console er
 ```
 
 ## Exact next steps
-0. (Owner) Redeploy for Phases 5–6, then `bash scripts/subscribe-alerts.sh <email>` and confirm the email: `git pull` then `bash scripts/deploy.sh`. Then Coordinator tab → close the 4 TEST reports.
+0. (Owner) Redeploy for Phases 4–7, try one voice report on a phone, then `bash scripts/subscribe-alerts.sh <email>` and confirm the email: `git pull` then `bash scripts/deploy.sh`. Then Coordinator tab → close the 4 TEST reports.
 1. (User) Configure AWS credentials; enable Claude Opus 5.5 model access in Bedrock (ap-south-1); approve the first `sam deploy`.
 2. First deploy + live verification (HANDOFF.md "The exact next task").
 3. Then Phase 5 (map, coordinator dashboard incl. in-app volunteer verification and claim release) or Phase 4 (voice); owner chooses.

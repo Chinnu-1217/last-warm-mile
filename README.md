@@ -3,10 +3,10 @@
 Turns messy reports such as *"2 log station gate ke paas, kambal nahi hai"* into a **ranked, explainable list of who
 needs help first tonight**, so the nearest verified volunteer can claim and deliver.
 
-> **Status:** Phases 1–3 and 5–7 are complete in code; Phases 1–3 are **live on AWS (ap-south-1)** and 5–7 go live with
+> **Status:** All 7 phases are complete in code; Phases 1–3 are **live on AWS (ap-south-1)** and 4–7 go live with
 > the next `bash scripts/deploy.sh`. Covered: report → extraction → explainable
 > ranking → claim → delivered, Cognito sign-in, coordinator dashboard (verification, release/close, maps, stock),
-> duplicate merging, and 10-minute alerts. **Phase 4 (voice) is not built.** Claude extraction on Bedrock is coded but
+> duplicate merging, 10-minute alerts, and voice reports (Hindi/English via Amazon Transcribe). Claude extraction on Bedrock is coded but
 > blocked by an AWS account restriction, so live reports use the rule-based parser (labelled in the app).
 > Details: [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md). Demo walkthrough: [docs/DEMO.md](docs/DEMO.md).
 
@@ -52,6 +52,9 @@ flowchart LR
   API --> L1[createReport λ]
   API --> L2[list / claim / deliver /<br/>release / close λ]
   API --> L3[volunteers, coordinator, stock λ]
+  WEB -. presigned POST .-> S3[(S3 voice bucket<br/>private, 1-day lifecycle)]
+  API --> L5[voice λ<br/>daily cap] --> TR[Amazon Transcribe<br/>hi-IN / en-IN]
+  L5 --> S3
   L1 --> BR[Bedrock Claude<br/>daily cap → rules fallback]
   L1 --> OM[Open-Meteo<br/>temperature]
   L1 --> NO[Nominatim<br/>city-bounded geocoding]
@@ -86,5 +89,5 @@ bash scripts/seed-demo.sh                       # 40 SIMULATED demo reports;  --
 
 ## Safety
 No photos or names of people sleeping outside. Exact locations are only for verified volunteers and coordinators.
-Demo data is labelled SIMULATED and removable in one command. When voice reports are built (Phase 4), audio will be
-stored privately and deleted right after transcription (1-day lifecycle as a backstop).
+Demo data is labelled SIMULATED and removable in one command. Voice recordings go to a private bucket and are
+deleted right after transcription (with a 1-day lifecycle as a backstop); reporters check the text before sending.

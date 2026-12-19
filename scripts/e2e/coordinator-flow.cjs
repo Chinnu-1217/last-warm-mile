@@ -41,8 +41,9 @@ const ok = (cond, msg) => { if (!cond) throw new Error('FAIL: ' + msg); console.
   const newRow = coord.locator('.people li', { hasText: 'new@example.test' });
   ok(await newRow.locator('text=not verified').isVisible(), 'coordinator sees the unverified new user');
   await newRow.locator('button', { hasText: 'Verify' }).click();
-  await newRow.locator('text=verified').first().waitFor();
-  ok(await newRow.locator('button', { hasText: 'Unverify' }).isVisible(), 'coordinator verified the new user');
+  // Wait for the button to flip ("not verified" also contains "verified", so don't wait on that text).
+  await newRow.locator('button', { hasText: 'Unverify' }).waitFor();
+  ok(await newRow.locator('.tag.ok', { hasText: 'verified' }).isVisible(), 'coordinator verified the new user');
 
   // In AWS the new group arrives with the next token; with DEV identities the token is the picker, so the
   // backend still sees the old groups for "new-user". Check the directory state through the API instead.

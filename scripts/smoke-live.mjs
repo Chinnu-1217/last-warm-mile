@@ -64,6 +64,8 @@ if (APP) {
 
 const bad = await call('POST', '/reports', { text: 'x' });
 check('POST /reports invalid → 400', bad.status === 400);
+const voiceBad = await call('POST', '/voice/upload', { type: 'video/mp4' });
+check('POST /voice/upload unsupported type → 400 (voice route deployed, no cost)', voiceBad.status === 400, `got ${voiceBad.status}`);
 
 if (WRITE) {
   const r1 = await call('POST', '/reports', { text: 'TEST REPORT, please ignore: 2 log Dashashwamedh Ghat ke paas, kambal nahi hai', lat: 25.3069, lon: 83.0104 });

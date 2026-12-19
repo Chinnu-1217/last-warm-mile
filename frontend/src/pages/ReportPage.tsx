@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import ScoreBreakdown from '../components/ScoreBreakdown';
+import VoiceRecorder from '../components/VoiceRecorder';
 import { ErrorBox, Spinner } from '../components/StatusMessage';
 import { ApiError, submitReport } from '../lib/api';
 import { NEED_LABEL } from '../lib/format';
@@ -103,9 +104,10 @@ export default function ReportPage() {
           placeholder="e.g. 2 log station gate ke paas, kambal nahi hai"
         />
         <div className="row-between small muted">
-          <span>Hindi, English or Hinglish is fine. Voice notes arrive in Phase 4.</span>
+          <span>Hindi, English or Hinglish is fine, typed or spoken.</span>
           <span>{text.length}/{MAX}</span>
         </div>
+        <VoiceRecorder onTranscript={(t) => setText((cur) => (cur.trim() ? `${cur.trim()} ${t}` : t).slice(0, MAX))} />
         <div className="examples">
           {EXAMPLES.map((ex) => (
             <button type="button" key={ex} className="chip" onClick={() => setText(ex)}>{ex}</button>

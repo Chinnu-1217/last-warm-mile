@@ -65,11 +65,13 @@ EventBridge re-ranking.
 - [ ] Coordinator UI to verify volunteers in-app (Phase 5; needs `cognito-idp:AdminAddUserToGroup` on a coordinator-only Lambda)
 
 ## Phase 4: Voice reports
-- [ ] S3 bucket (private, SSE, 1-day lifecycle expiry as safety net), CORS for PUT
-- [ ] `POST /uploads/voice` → pre-signed PUT URL (content-type + size limit)
-- [ ] Transcribe job (hi-IN / en-IN; identify-language if available), poll or EventBridge on completion
-- [ ] Editable transcript in UI before submit
-- [ ] Delete audio object after transcription
+- [x] S3 `VoiceBucket` (private, SSE-S3, TLS-only policy, BucketOwnerEnforced, 1-day lifecycle), CORS for POST from the app (2026-12-19, D-043)
+- [x] `POST /voice/upload` → presigned **POST** (S3 enforces 1 KB–1 MB and content type; 2 min); webm/ogg/mp4
+- [x] `POST /voice/transcribe` (daily cap `TranscribeDailyLimit`, default 50) → Transcribe with IdentifyLanguage hi-IN/en-IN; `GET /voice/transcribe/{id}` polled every 2 s
+- [x] Editable transcript in the Report text box before submit; Devanagari → Hinglish keyword mapping so the rule extractor understands Hindi transcripts
+- [x] Audio deleted right after transcription (and on start failure); Transcribe job + stored transcript deleted too
+- [x] Tests: `voice.test.ts` (8), `devanagari.test.ts` (9), `lib/audio.test.ts`, `scripts/e2e/voice-flow.cjs` (fake microphone; S3/Transcribe stubbed) 6/6 PASS
+- [ ] (Owner) after redeploy: try one real voice report on a phone (live S3 + Transcribe not yet verified)
 
 ## Phase 5: Maps and coordinator dashboard
 - [x] 5.1 Coordinator tools (2026-12-19): in-app verify/unverify (Cognito `volunteers` group, D-035); release a claim (claimer or coordinator); close OPEN requests with a reason (new status `CLOSED`, D-036); "Release" on My claims; dashboard lists claimed + open requests

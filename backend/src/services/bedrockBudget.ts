@@ -13,7 +13,8 @@ export interface DailyBudget {
   tryConsume(): Promise<boolean>;
 }
 
-const dayKey = (now: Date) => `bedrock#${now.toISOString().slice(0, 10)}`;
+/** Counter per service and UTC day, e.g. `bedrock#2026-12-19`, `transcribe#2026-12-19`. */
+const dayKey = (now: Date, name = 'bedrock') => `${name}#${now.toISOString().slice(0, 10)}`;
 
 export class DynamoDailyBudget implements DailyBudget {
   constructor(
@@ -21,6 +22,7 @@ export class DynamoDailyBudget implements DailyBudget {
     private readonly tableName: string,
     private readonly limit: number,
     private readonly now: () => Date = () => new Date(),
+    private readonly name = 'bedrock',
   ) {}
 
   async tryConsume(): Promise<boolean> {
@@ -30,7 +32,7 @@ export class DynamoDailyBudget implements DailyBudget {
       await this.doc.send(
         new UpdateCommand({
           TableName: this.tableName,
-          Key: { pk: dayKey(now) },
+          Key: { pk: dayKey(now, this.name) },
           UpdateExpression: 'ADD #c :one SET expires_at = if_not_exists(expires_at, :ttl)',
           ConditionExpression: 'attribute_not_exists(#c) OR #c < :limit',
           ExpressionAttributeNames: { '#c': 'count' },
@@ -40,7 +42,7 @@ export class DynamoDailyBudget implements DailyBudget {
       return true;
     } catch (err) {
       if (err instanceof ConditionalCheckFailedException || (err as { name?: string }).name === 'ConditionalCheckFailedException') return false;
-      console.warn(JSON.stringify({ msg: 'bedrock budget counter unavailable; using rules', error: String(err) }));
+      console.warn(JSON.stringify({ msg: 'daily budget counter unavailable; refusing the call', counter: this.name, error: String(err) }));
       return false;
     }
   }
@@ -48,10 +50,10 @@ export class DynamoDailyBudget implements DailyBudget {
 
 export class MemoryDailyBudget implements DailyBudget {
   private used = new Map<string, number>();
-  constructor(private readonly limit: number, private readonly now: () => Date = () => new Date()) {}
+  constructor(private readonly limit: number, private readonly now: () => Date = () => new Date(), private readonly name = 'bedrock') {}
   async tryConsume(): Promise<boolean> {
     if (!(this.limit > 0)) return false;
-    const k = dayKey(this.now());
+    const k = dayKey(this.now(), this.name);
     const n = this.used.get(k) ?? 0;
     if (n >= this.limit) return false;
     this.used.set(k, n + 1);

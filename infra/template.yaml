@@ -46,6 +46,13 @@ Parameters:
     Type: CommaDelimitedList
     Default: http://localhost:5173/
     Description: Extra allowed sign-out redirect URLs. The hosted Amplify URL is always added.
+  TranscribeDailyLimit:
+    Type: Number
+    Default: 50
+    MinValue: 0
+    Description: >
+      Hard cap on voice transcriptions per UTC day (Amazon Transcribe is about $0.024/min; clips are ≤ 60 s, so the
+      default caps spend at about $1.20/day). Past it, reporters are asked to type. 0 = voice off.
   BedrockDailyLimit:
     Type: Number
     Default: 200
@@ -305,6 +312,13 @@ Resources:
         'POST /reports':
           ThrottlingBurstLimit: !Ref ReportsBurstLimit
           ThrottlingRateLimit: !Ref ReportsRateLimit
+        # Voice: public, and transcription costs money (also capped per day in the Lambda).
+        'POST /voice/upload':
+          ThrottlingBurstLimit: !Ref ReportsBurstLimit
+          ThrottlingRateLimit: !Ref ReportsRateLimit
+        'POST /voice/transcribe':
+          ThrottlingBurstLimit: !Ref ReportsBurstLimit
+          ThrottlingRateLimit: !Ref ReportsRateLimit
 
   # ---------------------------------------------------------------- Lambdas
   HealthFunction:
@@ -505,6 +519,78 @@ Resources:
       EventInvokeConfig:
         MaximumRetryAttempts: 0
 
+  # ---------------------------------------------------------------- Voice reports (Phase 4, D-043)
+  # Private, encrypted, TLS-only. Audio is deleted by the Lambda right after transcription; the 1-day lifecycle
+  # rule removes anything left over (abandoned uploads, failed deletes). Nothing here is worth retaining.
+  VoiceBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      OwnershipControls: { Rules: [{ ObjectOwnership: BucketOwnerEnforced }] }
+      LifecycleConfiguration:
+        Rules:
+          - Id: delete-voice-after-1-day
+            Status: Enabled
+            ExpirationInDays: 1
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+      CorsConfiguration:
+        CorsRules:
+          - AllowedMethods: [POST]
+            AllowedOrigins: [!Sub 'https://main.${WebApp.DefaultDomain}', 'http://localhost:5173']
+            AllowedHeaders: ['*']
+            MaxAge: 300
+  VoiceBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref VoiceBucket
+      PolicyDocument:
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!GetAtt VoiceBucket.Arn, !Sub '${VoiceBucket.Arn}/*']
+            Condition: { Bool: { 'aws:SecureTransport': 'false' } }
+
+  VoiceFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/dist/voice
+      Description: Voice reports. Presigned upload, Amazon Transcribe, audio deleted after transcription.
+      Environment:
+        Variables:
+          VOICE_BUCKET: !Ref VoiceBucket
+          USAGE_TABLE: !Ref UsageTable
+          TRANSCRIBE_DAILY_LIMIT: !Ref TranscribeDailyLimit
+      Policies:
+        - Statement:
+            # PutObject: the presigned POST is signed with this role. GetObject: Transcribe reads the media with the
+            # caller's permissions. DeleteObject: remove audio after transcription. All limited to voice/.
+            - Effect: Allow
+              Action: [s3:PutObject, s3:GetObject, s3:DeleteObject]
+              Resource: !Sub '${VoiceBucket.Arn}/voice/*'
+            # ListBucket makes HeadObject on a missing clip return 404 (not 403).
+            - Effect: Allow
+              Action: [s3:ListBucket]
+              Resource: !GetAtt VoiceBucket.Arn
+              Condition: { StringLike: { 's3:prefix': ['voice/*'] } }
+            # Transcribe batch job actions don't support resource-level permissions.
+            - Effect: Allow
+              Action: [transcribe:StartTranscriptionJob, transcribe:GetTranscriptionJob, transcribe:DeleteTranscriptionJob]
+              Resource: '*'
+            - Effect: Allow
+              Action: [dynamodb:UpdateItem]
+              Resource: !GetAtt UsageTable.Arn
+      Events:
+        Upload: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /voice/upload, Method: POST } }
+        Transcribe: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /voice/transcribe, Method: POST } }
+        Poll: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: '/voice/transcribe/{id}', Method: GET } }
+
   # ---------------------------------------------------------------- Logs
   # Explicit log groups: bounded retention and deleted with the stack (implicit ones never expire and stay behind).
   HealthLogGroup:
@@ -538,6 +624,9 @@ Resources:
   ScheduledCheckLogGroup:
     Type: AWS::Logs::LogGroup
     Properties: { LogGroupName: !Sub '/aws/lambda/${ScheduledCheckFunction}', RetentionInDays: !Ref LogRetentionDays }
+  VoiceLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub '/aws/lambda/${VoiceFunction}', RetentionInDays: !Ref LogRetentionDays }
 
 Outputs:
   AppUrl:

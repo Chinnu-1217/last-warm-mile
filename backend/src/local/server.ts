@@ -24,6 +24,7 @@ const { handler: deliverRequest } = await import('../handlers/deliverRequest.js'
 const { handler: volunteers } = await import('../handlers/volunteers.js');
 const { handler: manageRequest } = await import('../handlers/manageRequest.js');
 const { handler: stock } = await import('../handlers/stock.js');
+const { handler: voice } = await import('../handlers/voice.js');
 const { handler: coordinatorVolunteers } = await import('../handlers/coordinatorVolunteers.js');
 
 /** Same route keys as infra/template.yaml. `{param}` segments become pathParameters. */
@@ -38,6 +39,9 @@ const routes: Array<[string, Handler]> = [
   ['POST /requests/{id}/deliver', deliverRequest],
   ['POST /requests/{id}/release', manageRequest],
   ['POST /requests/{id}/close', manageRequest],
+  ['POST /voice/upload', voice],
+  ['POST /voice/transcribe', voice],
+  ['GET /voice/transcribe/{id}', voice],
   ['GET /stock', stock],
   ['PUT /stock', stock],
   ['POST /stock/adjust', stock],

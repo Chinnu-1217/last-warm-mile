@@ -73,3 +73,8 @@ export const adjustStockSchema = z
     delta: z.number().int().min(-10_000).max(10_000).refine((d) => d !== 0, 'delta must not be 0'),
   })
   .strict();
+
+/** POST /voice/upload: which audio type the browser recorded. */
+export const voiceUploadSchema = z.object({ type: z.enum(['audio/webm', 'audio/ogg', 'audio/mp4']) }).strict();
+/** POST /voice/transcribe */
+export const voiceTranscribeSchema = z.object({ id: z.string().uuid() }).strict();
