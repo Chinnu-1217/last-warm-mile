@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-const template = readFileSync(fileURLToPath(new URL('../../infra/template.yaml', import.meta.url)), 'utf8');
+// Normalise line endings: Git on Windows (core.autocrlf) checks the template out with CRLF.
+const template = readFileSync(fileURLToPath(new URL('../../infra/template.yaml', import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 
 /** The text of one top-level resource, up to the next one. */
 function resource(name: string): string {
