@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import Icon from '../components/Icon';
 import { ErrorBox, Spinner } from '../components/StatusMessage';
 import { ApiError, getMe, saveProfile, type Me } from '../lib/api';
 import { COGNITO_ENABLED, useIdentity } from '../lib/identity';
@@ -46,45 +47,51 @@ export default function ProfilePage() {
 
   if (!identity) {
     return (
-      <section className="card">
-        <h1>Volunteer profile</h1>
-        <p className="muted">Sign in to set up your volunteer profile.</p>
-        {COGNITO_ENABLED ? <button className="btn btn-primary" onClick={() => void signIn('/profile')}>Volunteer sign in</button> : null}
-      </section>
+      <div className="page page--form">
+        <section className="card gate">
+          <span className="gate-icon"><Icon name="user" /></span>
+          <h1>Volunteer profile</h1>
+          <p className="muted">Sign in to set up your volunteer profile.</p>
+          {COGNITO_ENABLED ? <button className="btn btn-primary" onClick={() => void signIn('/profile')}><Icon name="hand-heart" /> Volunteer sign in</button> : null}
+        </section>
+      </div>
     );
   }
 
   return (
-    <section>
+    <div className="page page--form">
       <h1>Volunteer profile</h1>
+      <p className="lead small">Your name is shown to coordinators only, never to the public.</p>
       {error ? <ErrorBox title="Something went wrong" onRetry={() => void load()}>{error}</ErrorBox> : null}
       {!me && !error ? <Spinner label="Loading your profile…" /> : null}
       {me ? (
-        <div className="card">
-          <p>
-            Status:{' '}
+        <div className="card" style={{ marginTop: '1.25rem' }}>
+          <div className="status-line">
+            <span className="muted">Status</span>
             {me.verified ? (
-              <strong className="ok">✓ Verified volunteer{me.coordinator ? ' · coordinator' : ''}</strong>
+              <strong className="status-pill verified"><Icon name="shield-check" /> Verified volunteer{me.coordinator ? ' · coordinator' : ''}</strong>
             ) : (
-              <strong>Waiting for a coordinator to verify you</strong>
+              <strong className="status-pill pending"><Icon name="hourglass" /> Waiting for a coordinator to verify you</strong>
             )}
-          </p>
+          </div>
           {!me.verified ? (
             <p className="muted small">
               You can browse requests now. A coordinator from your NGO/NSS unit verifies volunteers before they can claim
               and see exact locations. After you are verified, sign out and in again to refresh your access.
             </p>
-          ) : null}
+          ) : (
+            <p className="muted small">You can claim requests, see exact locations of what you claim and record supply pickups.</p>
+          )}
           <form onSubmit={(e) => void submit(e)}>
             <label className="label" htmlFor="vol-name">Display name (shown to coordinators only)</label>
             <input id="vol-name" value={name} minLength={2} maxLength={60} required onChange={(e) => setName(e.target.value)} />
             <button className="btn btn-primary btn-block" disabled={saving || name.trim().length < 2}>
               {saving ? 'Saving…' : me.profile ? 'Save profile' : 'Create profile'}
             </button>
-            {saved ? <p className="ok small">Saved.</p> : null}
+            {saved ? <p className="ok small" role="status"><Icon name="check" /> Saved.</p> : null}
           </form>
         </div>
       ) : null}
-    </section>
+    </div>
   );
 }

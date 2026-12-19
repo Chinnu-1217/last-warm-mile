@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ApiError, adjustStock, listStock, setStock, type StockEntry, type StockItemType } from '../lib/api';
 import { timeAgo } from '../lib/format';
 import type { RankedRequest } from '../lib/types';
+import Icon from './Icon';
 import { ErrorBox, Spinner } from './StatusMessage';
 
 const ITEMS: StockItemType[] = ['blanket', 'food', 'medicine', 'clothing'];
@@ -44,9 +45,9 @@ function CoordinatorRow({ entry, onSaved, onError }: { entry: StockEntry; onSave
         <input aria-label={`${ITEM_LABEL[entry.item]} at ${entry.collection_point}`} className="qty" inputMode="numeric" value={value} onChange={(e) => setValue(e.target.value.trim())} />
       </td>
       <td>
-        <button className="btn btn-sm" disabled={busy || !valid || n === entry.quantity} onClick={() => void save()}>{busy ? '…' : 'Save'}</button>
+        <button className="btn btn-sm btn-ghost" disabled={busy || !valid || n === entry.quantity} onClick={() => void save()}>{busy ? '…' : 'Save'}</button>
       </td>
-      <td className="muted small">{timeAgo(entry.updated_at)}</td>
+      <td className="muted small">updated {timeAgo(entry.updated_at)}</td>
     </tr>
   );
 }
@@ -70,13 +71,13 @@ function VolunteerRow({ entry, onSaved, onError }: { entry: StockEntry; onSaved:
   }
   return (
     <tr className={entry.quantity < LOW_STOCK ? 'low' : undefined}>
-      <td>{ITEM_LABEL[entry.item]}</td>
-      <td><strong>{entry.quantity}</strong></td>
+      <td>{ITEM_LABEL[entry.item]}{entry.quantity < LOW_STOCK ? <span className="tag tag-urgent">low</span> : null}</td>
+      <td><strong>{entry.quantity}</strong> <span className="muted small">left</span></td>
       <td>
         <input aria-label={`How many ${ITEM_LABEL[entry.item]} you took from ${entry.collection_point}`} className="qty" inputMode="numeric" value={take} onChange={(e) => setTake(e.target.value.trim())} />
       </td>
       <td>
-        <button className="btn btn-sm" disabled={busy || !valid || entry.quantity === 0} onClick={() => void record()}>{busy ? '…' : 'I took these'}</button>
+        <button className="btn btn-sm btn-ghost" disabled={busy || !valid || entry.quantity === 0} onClick={() => void record()}>{busy ? '…' : 'I took these'}</button>
       </td>
     </tr>
   );
@@ -146,29 +147,40 @@ export default function StockPanel({ mode, openRequests }: { mode: 'coordinator'
 
   if (mode === 'volunteer' && stock && stock.length === 0) return null; // nothing to pick up yet
 
+  const short = blanketsNeeded !== null && blanketsNeeded > blanketsInStock;
   return (
     <div className="card stock">
-      <h2 className="panel-title">{mode === 'coordinator' ? 'Stock at collection points' : 'Pick up supplies'}</h2>
+      <h2 className="panel-title"><Icon name="package" /> {mode === 'coordinator' ? 'Stock at collection points' : 'Collect supplies'}</h2>
       {mode === 'coordinator' && blanketsNeeded !== null ? (
-        <p className={blanketsNeeded > blanketsInStock ? 'field-error' : 'muted small'}>
-          Open blanket requests need about <strong>{blanketsNeeded}</strong> blankets; <strong>{blanketsInStock}</strong> in stock.
-        </p>
+        <div className={short ? 'warn-box shortage' : 'info-box shortage'} role="status">
+          <Icon name={short ? 'alert' : 'info'} />
+          <span>
+            Estimate: open blanket requests need about <strong>{blanketsNeeded}</strong> blankets; <strong>{blanketsInStock}</strong> in stock across
+            all collection points{short ? <> (<strong>{blanketsNeeded - blanketsInStock}</strong> short)</> : null}.
+          </span>
+        </div>
       ) : null}
-      {mode === 'volunteer' ? <p className="muted small">Taking supplies from a point? Record it so coordinators know what is left.</p> : null}
-      {notice ? <p className="field-error" role="status">{notice}</p> : null}
+      {mode === 'coordinator' ? (
+        <p className="panel-sub">Set the counted quantity. If someone else saved first, your save is refused and the latest numbers reload.</p>
+      ) : (
+        <p className="panel-sub">Pick up supplies from a collection point, then record what you took so coordinators know what is left. Pickup is separate from delivery.</p>
+      )}
+      {notice ? <p className="field-error" role="status"><Icon name="alert" /> {notice}</p> : null}
       {error ? <ErrorBox title="Stock" onRetry={() => void load()}>{error}</ErrorBox> : null}
       {stock === null && !error ? <Spinner label="Loading stock…" /> : null}
       {stock && stock.length === 0 ? <p className="muted">No stock recorded yet. Add a collection point below.</p> : null}
       {groups.map(([point, entries]) => (
         <div key={point} className="stock-point">
-          <h3>{point}</h3>
-          <table>
-            <tbody>
-              {entries.map((e) => (
-                <Row key={e.item} entry={e} onError={onError} onSaved={onSaved} />
-              ))}
-            </tbody>
-          </table>
+          <h3><Icon name="map-pin" /> {point}</h3>
+          <div className="stock-table-wrap">
+            <table>
+              <tbody>
+                {entries.map((e) => (
+                  <Row key={e.item} entry={e} onError={onError} onSaved={onSaved} />
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       ))}
       {mode === 'coordinator' ? <AddEntryForm points={groups.map(([p]) => p)} onError={onError} onSaved={onSaved} /> : null}

@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import Icon from '../components/Icon';
 import RequestCard from '../components/RequestCard';
 import StockPanel from '../components/StockPanel';
 import { ErrorBox, Spinner } from '../components/StatusMessage';
+import VolunteerEntry from '../components/VolunteerEntry';
 import { ApiError, deliverRequest, listRequests, releaseRequest } from '../lib/api';
-import { timeAgo } from '../lib/format';
+import { NEED_LABEL, timeAgo } from '../lib/format';
 import { isVerified, useIdentity } from '../lib/identity';
 import type { RankedRequest } from '../lib/types';
 
-function DeliverControls({ request, onDone }: { request: RankedRequest; onDone: () => void }) {
+function DeliverControls({ request, onDone }: { request: RankedRequest; onDone: (delivered: boolean) => void }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -18,7 +20,7 @@ function DeliverControls({ request, onDone }: { request: RankedRequest; onDone: 
     setError(null);
     try {
       await deliverRequest(request.id, note.trim() || undefined);
-      onDone();
+      onDone(true);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not mark delivered');
       setBusy(false);
@@ -31,7 +33,7 @@ function DeliverControls({ request, onDone }: { request: RankedRequest; onDone: 
     setError(null);
     try {
       await releaseRequest(request.id);
-      onDone();
+      onDone(false);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not release the request');
       setBusy(false);
@@ -48,12 +50,12 @@ function DeliverControls({ request, onDone }: { request: RankedRequest; onDone: 
         onChange={(e) => setNote(e.target.value)}
       />
       <button className="btn btn-primary" onClick={() => void submit()} disabled={busy}>
-        {busy ? 'Saving…' : '✓ Mark delivered'}
+        <Icon name="check" /> {busy ? 'Saving…' : 'Mark delivered'}
       </button>
-      <button className="btn" onClick={() => void release()} disabled={busy} title="Can't go? Put it back in the open list">
-        ↩ Release
+      <button className="btn btn-quiet" onClick={() => void release()} disabled={busy} title="Can't go? Put it back in the open list">
+        <Icon name="undo" /> Release
       </button>
-      {error ? <p className="field-error">{error}</p> : null}
+      {error ? <p className="field-error" role="alert"><Icon name="alert" /> {error}</p> : null}
     </div>
   );
 }
@@ -63,6 +65,7 @@ export default function MyClaimsPage() {
   const [claimed, setClaimed] = useState<RankedRequest[] | null>(null);
   const [delivered, setDelivered] = useState<RankedRequest[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [thanks, setThanks] = useState(false);
 
   const load = useCallback(async () => {
     if (!identity) return;
@@ -82,51 +85,83 @@ export default function MyClaimsPage() {
   useEffect(() => {
     setClaimed(null);
     setDelivered(null);
+    setThanks(false);
     void load();
   }, [load]);
 
   if (!identity) {
     return (
-      <section className="card">
-        <h1>My claims</h1>
-        <p className="muted">Sign in as a volunteer to see the requests you have claimed.</p>
-      </section>
+      <div className="page page--form">
+        <section className="card gate">
+          <span className="gate-icon"><Icon name="hand-heart" /></span>
+          <h1>My claims</h1>
+          <p className="muted">Sign in as a volunteer to see the requests you have claimed.</p>
+          <VolunteerEntry className="btn btn-primary" returnTo="/my-claims" />
+        </section>
+      </div>
     );
   }
 
-  return (
-    <section>
-      <h1>My claims</h1>
-      <p className="muted small">Exact locations are shown here because you are signed in. Please don't share them.</p>
-      {error ? <ErrorBox title="Could not load your claims" onRetry={() => void load()}>{error}</ErrorBox> : null}
-      {claimed === null && !error ? <Spinner label="Loading your claims…" /> : null}
+  const verified = isVerified(identity);
+  const anyExact = claimed?.some((r) => r.location_precision === 'exact');
 
+  return (
+    <div className="page page--narrow">
+      <div className="page-head">
+        <div>
+          <h1>My claims</h1>
+          <p className="lead small">
+            {verified || anyExact
+              ? 'Exact locations are shown because your volunteer account is verified. Please don’t share them.'
+              : 'Locations stay approximate (about 1 km) until a coordinator verifies your account.'}
+          </p>
+        </div>
+        <Link to="/requests" className="btn btn-ghost"><Icon name="ranking" /> Find requests</Link>
+      </div>
+      {error ? <ErrorBox title="Could not load your claims" onRetry={() => void load()}>{error}</ErrorBox> : null}
+      {thanks ? (
+        <div className="ok-box" role="status">
+          <span className="box-head"><span className="success-mark" style={{ width: 32, height: 32, fontSize: '1rem' }}><Icon name="check" /></span> Delivery recorded. Thank you.</span>
+        </div>
+      ) : null}
+
+      <h2 className="section-title"><Icon name="hand-heart" /> Active <span className="count">({claimed?.length ?? '…'})</span></h2>
+      {claimed === null && !error ? <Spinner label="Loading your claims…" /> : null}
       {claimed && claimed.length === 0 ? (
         <div className="card empty">
-          Nothing claimed right now. <Link to="/requests">Find someone to help →</Link>
+          <p>Nothing claimed right now.</p>
+          <Link to="/requests" className="btn btn-primary"><Icon name="ranking" /> Find someone to help</Link>
         </div>
       ) : null}
       <div className="list">
         {claimed?.map((r) => (
-          <RequestCard key={r.id} request={r} actions={<DeliverControls request={r} onDone={() => void load()} />} />
+          <RequestCard
+            key={r.id}
+            request={r}
+            variant="claim"
+            actions={<DeliverControls request={r} onDone={(d) => { setThanks(d); void load(); }} />}
+          />
         ))}
       </div>
 
-      {isVerified(identity) ? <StockPanel mode="volunteer" /> : null}
+      {verified ? <StockPanel mode="volunteer" /> : null}
 
+      <h2 className="section-title"><Icon name="check-circle" /> Delivered ({delivered?.length ?? 0})</h2>
       {delivered && delivered.length > 0 ? (
-        <>
-          <h2 className="section-title">Delivered ({delivered.length})</h2>
-          <ul className="history">
-            {delivered.map((r) => (
-              <li key={r.id}>
-                ✓ {r.people} {r.people === 1 ? 'person' : 'people'}{r.place_text ? ` near ${r.place_text}` : ''}
-                <span className="muted small"> · {r.delivered_at ? timeAgo(r.delivered_at) : ''}{r.delivery_note ? ` · ${r.delivery_note}` : ''}</span>
-              </li>
-            ))}
-          </ul>
-        </>
+        <ul className="history">
+          {delivered.map((r) => (
+            <li key={r.id}>
+              <Icon name="check" />
+              <span>
+                {NEED_LABEL[r.need]} for {r.people} {r.people === 1 ? 'person' : 'people'}{r.place_text ? ` near ${r.place_text}` : ''}
+                <span className="muted small"> · {r.delivered_at ? `delivered ${timeAgo(r.delivered_at)}` : ''}{r.delivery_note ? ` · ${r.delivery_note}` : ''}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : delivered ? (
+        <p className="muted">Deliveries you confirm will be listed here.</p>
       ) : null}
-    </section>
+    </div>
   );
 }
