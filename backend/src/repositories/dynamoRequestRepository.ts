@@ -3,7 +3,7 @@ import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactW
 import { ConflictError, NotFoundError } from '../domain/errors.js';
 import { explainCloseFailure, explainDeliverFailure, explainReleaseFailure } from './deliverRules.js';
 import type { AssistanceRequest, CloseReason, RequestStatus } from '../domain/types.js';
-import type { RequestRepository } from './requestRepository.js';
+import type { MergePatch, RequestRepository } from './requestRepository.js';
 
 /** GSI name; must match infra/template.yaml. */
 export const STATUS_INDEX = 'status-created_at-index';
@@ -131,6 +131,29 @@ export class DynamoRequestRepository implements RequestRepository {
       throw explainReleaseFailure(id, actorId, asCoordinator, await this.get(id));
     }
     return (await this.get(id))!;
+  }
+
+  async merge(id: string, expectedUpdatedAt: string, patch: MergePatch): Promise<AssistanceRequest | null> {
+    try {
+      const out = await this.doc.send(
+        new UpdateCommand({
+          TableName: this.tableName,
+          Key: { id },
+          UpdateExpression: 'SET reports_count = :n, people = :p, source_texts = :t, urgency_words = :u, updated_at = :at, last_report_at = :at',
+          ConditionExpression: 'attribute_exists(id) AND #s = :open AND updated_at = :prev',
+          ExpressionAttributeNames: { '#s': 'status' },
+          ExpressionAttributeValues: {
+            ':n': patch.reports_count, ':p': patch.people, ':t': patch.source_texts, ':u': patch.urgency_words,
+            ':at': patch.at, ':open': 'OPEN', ':prev': expectedUpdatedAt,
+          },
+          ReturnValues: 'ALL_NEW',
+        }),
+      );
+      return out.Attributes as AssistanceRequest;
+    } catch (err) {
+      if (err instanceof ConditionalCheckFailedException) return null;
+      throw err;
+    }
   }
 
   async close(id: string, actorId: string, reason: CloseReason, note: string | undefined, at: string): Promise<AssistanceRequest> {

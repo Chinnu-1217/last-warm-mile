@@ -23,9 +23,14 @@ export interface CreatedReport {
   score_breakdown: ScoreBreakdown;
   temp_c: number | null;
   extraction_method: 'rules' | 'bedrock';
+  /** Present from Phase 6: how many independent reports this request now has. */
+  reports_count?: number;
   status: RequestStatus;
   created_at: string;
 }
+
+/** new = stored as a new request; merged = added to a nearby open one; repeat = that exact report was already there. */
+export type IngestOutcome = 'new' | 'merged' | 'repeat';
 
 export interface RankedRequest {
   id: string;

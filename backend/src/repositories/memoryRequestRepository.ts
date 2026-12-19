@@ -3,7 +3,7 @@ import { dirname } from 'node:path';
 import { ConflictError, NotFoundError } from '../domain/errors.js';
 import type { AssistanceRequest, Claim, CloseReason, RequestStatus } from '../domain/types.js';
 import { explainCloseFailure, explainDeliverFailure, explainReleaseFailure } from './deliverRules.js';
-import type { RequestRepository } from './requestRepository.js';
+import type { MergePatch, RequestRepository } from './requestRepository.js';
 
 /**
  * LOCAL DEVELOPMENT / TEST ONLY. Never used in deployed Lambdas (see src/lib/config.ts).
@@ -72,6 +72,16 @@ export class MemoryRequestRepository implements RequestRepository {
     const updated: AssistanceRequest = { ...rest, status: 'OPEN', updated_at: at, released_at: at, released_by: actorId };
     this.items.set(id, updated);
     this.claims.delete(id);
+    this.persist();
+    return structuredClone(updated);
+  }
+
+  async merge(id: string, expectedUpdatedAt: string, patch: MergePatch): Promise<AssistanceRequest | null> {
+    const current = this.items.get(id);
+    if (!current || current.status !== 'OPEN' || current.updated_at !== expectedUpdatedAt) return null;
+    const { at, ...fields } = patch;
+    const updated: AssistanceRequest = { ...current, ...fields, updated_at: at, last_report_at: at };
+    this.items.set(id, updated);
     this.persist();
     return structuredClone(updated);
   }

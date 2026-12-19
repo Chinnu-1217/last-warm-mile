@@ -112,6 +112,18 @@ describe.skipIf(!endpoint)('DynamoRequestRepository (DynamoDB Local)', () => {
     await expect(repo.close('c1', 'coord-1', 'test', undefined, 't')).rejects.toBeInstanceOf(ConflictError);
     await expect(repo.close('ghost', 'coord-1', 'test', undefined, 't')).rejects.toBeInstanceOf(NotFoundError);
   });
+  it('merge: only while OPEN and unchanged since read (optimistic), else null', async () => {
+    await repo.create(req('m1', 'OPEN', '2026-12-18T15:00:00Z'));
+    const patch = { reports_count: 2, people: 3, source_texts: ['t', 'u'], urgency_words: ['thand'], at: '2026-12-18T15:10:00Z' };
+    const merged = await repo.merge('m1', '2026-12-18T15:00:00Z', patch);
+    expect(merged).toMatchObject({ reports_count: 2, people: 3, last_report_at: '2026-12-18T15:10:00Z' });
+    expect(await repo.merge('m1', '2026-12-18T15:00:00Z', { ...patch, reports_count: 3 })).toBeNull(); // stale
+    const both = await Promise.all([1, 2].map(() => repo.merge('m1', '2026-12-18T15:10:00Z', { ...patch, reports_count: 3, at: '2026-12-18T15:20:00Z' })));
+    expect(both.filter(Boolean)).toHaveLength(1); // same updated_at read by two writers: one wins
+    await repo.claim('m1', 'vol-1', '2026-12-18T15:30:00Z');
+    expect(await repo.merge('m1', (await repo.get('m1'))!.updated_at, patch)).toBeNull(); // not OPEN
+    expect(await repo.merge('ghost', 'x', patch)).toBeNull();
+  });
 });
 
 describe.skipIf(!endpoint)('DynamoDailyBudget (DynamoDB Local)', () => {

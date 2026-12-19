@@ -1,5 +1,5 @@
 import { authHeaders, isSignedIn } from './identity';
-import type { CloseReason, CreatedReport, RankedRequest, RequestStatus } from './types';
+import type { CloseReason, CreatedReport, IngestOutcome, RankedRequest, RequestStatus } from './types';
 
 const BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') || '/api';
 
@@ -23,7 +23,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
-export function submitReport(input: { text: string; lat?: number; lon?: number; people?: number }): Promise<{ request: CreatedReport }> {
+export function submitReport(input: { text: string; lat?: number; lon?: number; people?: number }): Promise<{ request: CreatedReport; outcome?: IngestOutcome }> {
   return request('/reports', { method: 'POST', body: JSON.stringify(input) });
 }
 

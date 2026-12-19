@@ -77,7 +77,7 @@ EventBridge re-ranking.
 - [x] 5.3 Stock (2026-12-19, D-038): `GET /stock` (verified volunteers + coordinators), `PUT /stock` (coordinators, optimistic `version`), `POST /stock/adjust` (atomic, never below 0; volunteers may only take 1–50); dashboard panel with low-stock flag + "blankets needed vs in stock"; "Pick up supplies" on My claims
 
 ## Phase 6: Advanced
-- [ ] Duplicate detection: OPEN request within ~150 m and 2 h → merge (reports_count+1, append source_text), conditional update
+- [x] 6.1 Duplicate merge (2026-12-19, D-039): same need, ≤ 150 m, last report ≤ 2 h ago → reports_count+1, people = max, texts appended (≤ 10), urgency words merged; conditional update on `updated_at` with 3 retries; identical text = `repeat` (not counted); reporter sees "added to an existing report"
 - [ ] EventBridge (rate 10 min) → re-rank + escalate long-waiting critical requests
 - [ ] SNS / in-app notifications
 

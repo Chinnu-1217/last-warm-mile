@@ -4,7 +4,7 @@ import ScoreBreakdown from '../components/ScoreBreakdown';
 import { ErrorBox, Spinner } from '../components/StatusMessage';
 import { ApiError, submitReport } from '../lib/api';
 import { NEED_LABEL } from '../lib/format';
-import type { CreatedReport } from '../lib/types';
+import type { CreatedReport, IngestOutcome } from '../lib/types';
 import { useGeolocation } from '../lib/useGeolocation';
 
 const PinPicker = lazy(() => import('../components/map/PinPicker'));
@@ -24,6 +24,7 @@ export default function ReportPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const [result, setResult] = useState<CreatedReport | null>(null);
+  const [outcome, setOutcome] = useState<IngestOutcome>('new');
 
   const manualCoords = (() => {
     const lat = Number(manual.lat);
@@ -44,8 +45,9 @@ export default function ReportPage() {
     setSubmitting(true);
     setError(null);
     try {
-      const { request } = await submitReport({ text: text.trim(), ...(coords ?? {}) });
-      setResult(request);
+      const res = await submitReport({ text: text.trim(), ...(coords ?? {}) });
+      setResult(res.request);
+      setOutcome(res.outcome ?? 'new');
     } catch (err) {
       setError(err instanceof ApiError ? err : new ApiError(0, 'Unexpected error'));
     } finally {
@@ -57,7 +59,16 @@ export default function ReportPage() {
     return (
       <section className="card">
         <h1>Thank you. The report has been received.</h1>
-        <p className="lead">Here is what we understood. Volunteers now see it in the ranked list.</p>
+        {outcome === 'new' ? (
+          <p className="lead">Here is what we understood. Volunteers now see it in the ranked list.</p>
+        ) : outcome === 'merged' ? (
+          <p className="lead">
+            Someone already reported people needing help here. We added your report to it ({result.reports_count ?? 2} reports
+            now), which raises its priority. Here is the combined request.
+          </p>
+        ) : (
+          <p className="lead">This report was already received for this spot, so it was not counted twice. Volunteers already see it.</p>
+        )}
         <dl className="facts">
           <div><dt>Need</dt><dd>{NEED_LABEL[result.need]}</dd></div>
           <div><dt>People</dt><dd>{result.people}</dd></div>

@@ -1,5 +1,14 @@
 import type { AssistanceRequest, CloseReason, RequestStatus } from '../domain/types.js';
 
+/** Fields a duplicate merge rewrites (computed by the service from the current request + the new report). */
+export interface MergePatch {
+  reports_count: number;
+  people: number;
+  source_texts: string[];
+  urgency_words: string[];
+  at: string;
+}
+
 /** Storage port for assistance requests. Handlers depend on this interface only. */
 export interface RequestRepository {
   /** Inserts a new request. Throws if the id already exists. */
@@ -22,6 +31,12 @@ export interface RequestRepository {
    * Throws NotFoundError, ForbiddenError (someone else's claim) or ConflictError (not CLAIMED).
    */
   release(id: string, actorId: string, asCoordinator: boolean, at: string): Promise<AssistanceRequest>;
+  /**
+   * Merges a duplicate report into an OPEN request (D-039). Applied only if the request is still OPEN and
+   * unchanged since it was read (`updated_at = expectedUpdatedAt`); returns null when that check fails, so the
+   * caller can re-read and retry, or create a new request.
+   */
+  merge(id: string, expectedUpdatedAt: string, patch: MergePatch): Promise<AssistanceRequest | null>;
   /** Atomically OPEN → CLOSED (coordinators only; enforced by the handler). Throws NotFoundError or ConflictError. */
   close(id: string, actorId: string, reason: CloseReason, note: string | undefined, at: string): Promise<AssistanceRequest>;
 }

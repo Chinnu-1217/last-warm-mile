@@ -55,6 +55,11 @@ export interface AssistanceRequest {
   closed_at?: string;
   closed_reason?: CloseReason;
   closed_note?: string;
+  /** Last time a duplicate report was merged in (D-039). */
+  last_report_at?: string;
+  /** Set once by the scheduled check when an alert was sent (D-040). */
+  escalated_at?: string;
+  stale_claim_alerted_at?: string;
   /** Last time a claim was released back to OPEN (claimer gave up, or a coordinator freed it). */
   released_at?: string;
   released_by?: string;

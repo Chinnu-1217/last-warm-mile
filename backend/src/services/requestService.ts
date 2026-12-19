@@ -34,12 +34,69 @@ async function resolveLocation(input: CreateReportInput, extracted: ExtractedRep
   return { lat: point.lat, lon: point.lon, source: 'geocoded' as const };
 }
 
-/** REPORT → EXTRACT → SCORE → STORE. Duplicate merging is added in Phase 6. */
-export async function ingestReport(input: CreateReportInput, deps: ServiceDeps): Promise<AssistanceRequest> {
+/** Duplicate window (D-039): an OPEN request with the same need, this close, reported this recently. */
+export const DUPLICATE_RADIUS_KM = 0.15;
+export const DUPLICATE_WINDOW_HOURS = 2;
+const MAX_SOURCE_TEXTS = 10;
+const MAX_URGENCY_WORDS = 10;
+const MERGE_ATTEMPTS = 3;
+
+/** new = stored as a new request; merged = counted as an independent report on an existing one;
+ *  repeat = same text already on that request (not counted again). */
+export type IngestOutcome = 'new' | 'merged' | 'repeat';
+export interface IngestResult {
+  request: AssistanceRequest;
+  outcome: IngestOutcome;
+}
+
+/** Lower-case, collapse whitespace and punctuation: "2 log, Gate ke paas!" ≡ "2 log gate ke paas". */
+export function normalizeReportText(text: string): string {
+  return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+/** The nearest OPEN request this report duplicates, or null. */
+export function findDuplicate(
+  candidates: AssistanceRequest[],
+  report: { lat: number; lon: number; need: AssistanceRequest['need'] },
+  now: Date,
+): AssistanceRequest | null {
+  let best: { r: AssistanceRequest; d: number } | null = null;
+  for (const r of candidates) {
+    if (r.status !== 'OPEN' || r.need !== report.need) continue;
+    const lastSeen = r.last_report_at ?? r.created_at;
+    if (hoursBetween(lastSeen, now) > DUPLICATE_WINDOW_HOURS) continue;
+    const d = distanceKm(report.lat, report.lon, r.lat, r.lon);
+    if (d <= DUPLICATE_RADIUS_KM && (!best || d < best.d)) best = { r, d };
+  }
+  return best?.r ?? null;
+}
+
+/** REPORT → EXTRACT → (MERGE with a nearby duplicate | SCORE → STORE). */
+export async function ingestReport(input: CreateReportInput, deps: ServiceDeps): Promise<IngestResult> {
   const now = (deps.now ?? (() => new Date()))();
   const extracted = await deps.extract(input.text);
   const people = input.people ?? extracted.people;
   const location = await resolveLocation(input, extracted, deps);
+
+  // Duplicate merge (D-039). Optimistic: re-read and retry if another report changed the request meanwhile.
+  for (let attempt = 0; attempt < MERGE_ATTEMPTS; attempt++) {
+    const open = await deps.repo.listByStatus('OPEN', 500);
+    const dup = findDuplicate(open, { lat: location.lat, lon: location.lon, need: extracted.need }, now);
+    if (!dup) break;
+    const normalized = normalizeReportText(input.text);
+    if (dup.source_texts.some((t) => normalizeReportText(t) === normalized)) {
+      return { request: rescore(dup, now), outcome: 'repeat' };
+    }
+    const merged = await deps.repo.merge(dup.id, dup.updated_at, {
+      reports_count: dup.reports_count + 1,
+      people: Math.max(dup.people, people),
+      source_texts: [...dup.source_texts, input.text].slice(-MAX_SOURCE_TEXTS),
+      urgency_words: [...new Set([...dup.urgency_words, ...extracted.urgency_words])].slice(0, MAX_URGENCY_WORDS),
+      at: now.toISOString(),
+    });
+    if (merged) return { request: rescore(merged, now), outcome: 'merged' };
+  }
+
   const tempC = await deps.temperature(location.lat, location.lon);
   const scored = computeScore({ tempC, people, hoursWaiting: 0, independentReports: 0 });
   const iso = now.toISOString();
@@ -66,7 +123,7 @@ export async function ingestReport(input: CreateReportInput, deps: ServiceDeps):
     updated_at: iso,
   };
   await deps.repo.create(request);
-  return request;
+  return { request, outcome: 'new' };
 }
 
 /** Re-scores a stored request as of `now` (waiting time grows, so scores must be fresh at read time). */

@@ -15,17 +15,19 @@ export function makeCreateReportHandler(getDeps: () => ServiceDeps) {
   return withErrors(async (event: HttpEvent) => {
     const parsed = createReportSchema.safeParse(parseJsonBody(event));
     if (!parsed.success) throw new HttpError(400, 'Invalid report', formatZodError(parsed.error));
-    let request;
+    let result;
     try {
-      request = await ingestReport(parsed.data, getDeps());
+      result = await ingestReport(parsed.data, getDeps());
     } catch (err) {
       if (err instanceof UnresolvableLocationError) {
         throw new HttpError(422, 'Could not find this place. Please share your location or enter coordinates.', [err.message]);
       }
       throw err;
     }
+    const { request, outcome } = result;
     // Reporter gets the extraction back so they can see what was understood. No other requests are exposed.
-    return json(201, {
+    return json(outcome === 'new' ? 201 : 200, {
+      outcome,
       request: {
         id: request.id,
         people: request.people,
@@ -38,6 +40,7 @@ export function makeCreateReportHandler(getDeps: () => ServiceDeps) {
         score_breakdown: request.score_breakdown,
         temp_c: request.temp_c,
         extraction_method: request.extraction_method,
+        reports_count: request.reports_count,
         status: request.status,
         created_at: request.created_at,
       },
