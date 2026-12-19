@@ -30,7 +30,13 @@ else
 fi
 
 echo "== Install + test + build =="
-npm ci
+if ! npm ci; then
+  echo >&2
+  echo "npm ci failed. On Windows (EPERM) this almost always means the app is still running and locks files:" >&2
+  echo "stop 'npm run dev:web' / 'npm run dev:api' with Ctrl+C (or: taskkill //F //IM node.exe), then run this script again." >&2
+  echo "Nothing was deployed." >&2
+  exit 1
+fi
 npm run check
 
 echo "== sam deploy (you'll be shown the change set and asked to confirm) =="
