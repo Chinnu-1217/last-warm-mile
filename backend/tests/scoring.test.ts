@@ -2,6 +2,27 @@ import { describe, expect, it } from 'vitest';
 import { buildReason, computeScore, hoursBetween } from '../src/domain/scoring.js';
 
 describe('computeScore', () => {
+    it('checks temperature scoring at and just below the 10°C threshold', () => {
+    const input = {
+      people: 1,
+      hoursWaiting: 0,
+      independentReports: 0,
+    };
+
+    const atThreshold = computeScore({
+      ...input,
+      tempC: 10,
+    });
+
+    const belowThreshold = computeScore({
+      ...input,
+      tempC: 9.5,
+    });
+
+    expect(atThreshold.breakdown.temp_weight).toBe(0);
+    expect(belowThreshold.breakdown.temp_weight).toBe(2);
+  });
+
   it('matches the documented formula (4°C, 2 people, 3 h, 0 duplicates)', () => {
     const r = computeScore({ tempC: 4, people: 2, hoursWaiting: 3, independentReports: 0 });
     expect(r.breakdown).toEqual({ temp_weight: 24, people_weight: 6, wait_weight: 15, confidence_bonus: 0 });
