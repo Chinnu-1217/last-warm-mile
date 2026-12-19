@@ -346,8 +346,12 @@ Resources:
       Policies:
         - Statement:
             - Effect: Allow
-              Action: [dynamodb:PutItem]
+              # PutItem: new request; UpdateItem: merge into a nearby duplicate (D-039)
+              Action: [dynamodb:PutItem, dynamodb:UpdateItem]
               Resource: !GetAtt RequestsTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:Query] # open requests, to find a duplicate (D-039)
+              Resource: !Sub '${RequestsTable.Arn}/index/status-created_at-index'
             - Effect: Allow
               Action: [dynamodb:UpdateItem] # atomic daily Bedrock counter
               Resource: !GetAtt UsageTable.Arn

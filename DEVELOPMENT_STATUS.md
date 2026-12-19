@@ -18,6 +18,10 @@ _Last updated: 2026-12-19 · deployed · Phase 5.1 (coordinator tools) complete 
 ## In progress
 Nothing is half-finished. **All 7 phases are complete in code**; 4–7 need `bash scripts/deploy.sh` to go live. Open items: Bedrock access (AWS Support case), live check of voice (S3 + Transcribe) and Cognito claim flow, CSP header (D-042).
 
+### Fix (2026-12-19): POST /reports → 500 after the Phase 6 redeploy
+- Cause: duplicate merging (D-039) made CreateReportFunction `Query` the status index and `UpdateItem` Requests, but its IAM still allowed only `PutItem` → AccessDenied → generic 500 on every report. Not caught because DynamoDB Local and the memory adapters ignore IAM.
+- Fix: added both actions in `infra/template.yaml`; new `backend/tests/iam.test.ts` checks each function's policy against the calls its code makes (fails on the old template).
+
 ### Phase 4 (done 2026-12-19)
 - `services/voice.ts` (AwsVoiceService), `handlers/voice.ts`, `domain/devanagari.ts`, SAM `VoiceBucket` + policy + `VoiceFunction` + `TranscribeDailyLimit` (D-043); `VoiceRecorder` on the Report page.
 - Fixed during testing: the recorder's cancel flag wasn't reset after a StrictMode remount, so recordings were dropped in dev.
