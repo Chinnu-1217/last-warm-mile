@@ -67,6 +67,7 @@ Routes in the generated OpenAPI body:
 
 ## 5. Bedrock: Claude Opus 5.5 in ap-south-1
 - Model ID `anthropic.claude-opus-5-5` is listed for Claude in Amazon Bedrock (endpoint `bedrock-mantle.{region}.api.aws`), which is what the code uses.
+- **Confirmed by the owner in the Bedrock console (ap-south-1, 2026-12-19):** model ID `anthropic.claude-opus-5-5`; inference routing *In-Region* and *Geo* unavailable, only **Global**; price **$4.00 / 1M input tokens, $20.00 / 1M output tokens** (cache read $0.20, cache write $5.00). The model access page is retired: models switch on at first use, and Anthropic may ask for a use case form. An admin (with AWS Marketplace permissions) must invoke the model once, for example in the console workbench/playground, to enable it account-wide; the Lambda role can't do this first activation.
 - **ap-south-1 (Mumbai) offers only the *Global* endpoint type for this model.** Requests are routed across AWS regions, so **report text may be processed outside India**. No regional (in-country) endpoint is listed for Mumbai. The owner should accept this; the alternative is `BedrockModelId=''` (rule-based extraction only, no data leaves the stack).
 - Access: Bedrock sets access criteria per model, and Opus 5.5 is *not* in the "open" list. **Check and enable access in the Bedrock console (ap-south-1) before deploying (verify).**
 - IAM: `bedrock-mantle:CreateInference` (matches the template). The model ARN format isn't documented on the page read, so the resource stays `*` (only inference).
@@ -88,7 +89,7 @@ Approximate, ap-south-1, pilot scale (≤ 1,000 reports/month, ≤ 50 volunteers
 | Cognito (Lite) | ~$0 | Free tier covers 10,000 monthly active users |
 | CloudWatch Logs | ~$0 | 30-day retention; tiny volume |
 | SAM deployment bucket | < $0.01 | A few MB of zips |
-| **Bedrock Opus 5.5** | **≈ $0.005–0.015 per report → ≈ $5–15 per 1,000 reports** | ~900 input + ~100–500 output tokens per report at Opus 5.5 list price ($4/$20 per M tokens); Bedrock global price assumed equal (verify) |
+| **Bedrock Opus 5.5** | **≈ $0.005–0.015 per report → ≈ $5–15 per 1,000 reports** | ~900 input + ~100–500 output tokens per report at $4/$20 per M tokens (Bedrock global price confirmed in the console 2026-12-19) |
 
 **Worst case (abuse):** `POST /reports` is public. Without a cap, 1 req/s of fake reports would cost about **$36/hour** in Bedrock calls. The **daily cap bounds this**: with the default 200 calls/day and `max_tokens` 1024 (≤ ~$0.024 per call), Bedrock spend can't exceed about **$5/day (about $150/month)**, typically $1–3/day if the cap is hit. Further abuse only produces rule-extracted reports: Lambda + DynamoDB cost at 1 req/s is under $0.10/day. Bad reports still pollute the list; a coordinator cleanup tool is Phase 5. Set an **AWS Budgets alert** anyway (checklist). You can lower `BedrockDailyLimit` or turn Bedrock off (`BedrockModelId=''`) with a redeploy at any time.
 
@@ -138,7 +139,7 @@ Not testable without AWS: the real Cognito pool and authorizer, Bedrock, Nominat
 ## Owner checklist before `bash scripts/deploy.sh`
 1. Install **Node 22+, AWS CLI v2, AWS SAM CLI** on your computer; clone or pull `main`.
 2. Sign in with **your own** AWS account (`aws configure` or `aws sso login`). Use an admin or deploy user, not the root account. Confirm with `aws sts get-caller-identity`.
-3. **Bedrock:** open the Bedrock console in **Asia Pacific (Mumbai) ap-south-1** and request or enable access to **Claude Opus 5.5**. Complete any use-case form Anthropic/AWS asks for. Optionally run one prompt in the playground to confirm access.
+3. **Bedrock:** in the console (**ap-south-1**), go to Model catalog → **Claude Opus 5.5** → **Open in workbench**, and send one prompt while signed in as an admin. This first use switches the model on account-wide; complete the Anthropic use case form if it appears. (The old "Model access" page is retired.)
 4. **Decide on data location:** accept that Bedrock's Global endpoint may process report text outside India. Otherwise set `BedrockModelId=` (empty) in `infra/samconfig.toml` to use rules only.
 5. **Create an AWS Budgets alert** (for example $10/month, email to you) before deploying. Optionally add a second alert on the Bedrock service.
 6. **Nominatim policy:** set `GeocoderUserAgent` in `infra/samconfig.toml` to something like `LastWarmMile/1.0 (contact: <your email>)`. Nominatim asks for a real contact, and a generic agent may be blocked.
