@@ -93,3 +93,27 @@ export function listVolunteers(): Promise<{ volunteers: DirectoryVolunteer[] }> 
 export function setVolunteerVerified(sub: string, verified: boolean): Promise<{ volunteer: DirectoryVolunteer }> {
   return request(`/coordinator/volunteers/${encodeURIComponent(sub)}/${verified ? 'verify' : 'unverify'}`, { method: 'POST' });
 }
+
+export type StockItemType = 'blanket' | 'food' | 'medicine' | 'clothing';
+export interface StockEntry {
+  collection_point: string;
+  item: StockItemType;
+  quantity: number;
+  version: number;
+  updated_at: string;
+  updated_by: string;
+}
+
+export function listStock(): Promise<{ stock: StockEntry[] }> {
+  return request('/stock');
+}
+
+/** Coordinators. expected_version 0 creates a new entry; otherwise it must match (409 if someone else saved first). */
+export function setStock(input: { collection_point: string; item: StockItemType; quantity: number; expected_version: number }): Promise<{ entry: StockEntry }> {
+  return request('/stock', { method: 'PUT', body: JSON.stringify(input) });
+}
+
+/** Negative delta = items taken (volunteers: 1–50). Coordinators may also add. */
+export function adjustStock(input: { collection_point: string; item: StockItemType; delta: number }): Promise<{ entry: StockEntry }> {
+  return request('/stock/adjust', { method: 'POST', body: JSON.stringify(input) });
+}

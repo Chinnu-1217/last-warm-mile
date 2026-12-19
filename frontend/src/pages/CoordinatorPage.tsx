@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import RequestCard from '../components/RequestCard';
+import StockPanel from '../components/StockPanel';
 import { ErrorBox, Spinner } from '../components/StatusMessage';
 import {
   ApiError,
@@ -179,6 +180,7 @@ function RequestsPanel() {
           </Suspense>
         </>
       ) : null}
+      <StockPanel mode="coordinator" openRequests={open} />
       <h2 className="section-title">Claimed, not yet delivered ({claimed?.length ?? '…'})</h2>
       {claimed === null && !error ? <Spinner label="Loading…" /> : null}
       {claimed && claimed.length === 0 ? <p className="muted">No open claims.</p> : null}
@@ -214,7 +216,7 @@ export default function CoordinatorPage() {
       </div>
       <VolunteersPanel />
       <RequestsPanel />
-      <p className="muted small">Blanket stock panel and duplicate merging come next (Phase 5.3, 6).</p>
+      <p className="muted small">Duplicate merging and alerts come next (Phase 6).</p>
     </section>
   );
 }

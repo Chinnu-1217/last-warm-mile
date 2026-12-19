@@ -8,6 +8,7 @@ import type { AssistanceRequest } from '../src/domain/types.js';
 import { ConflictError, ForbiddenError, NotFoundError } from '../src/domain/errors.js';
 import { DynamoRequestRepository, STATUS_INDEX, createDocumentClient } from '../src/repositories/dynamoRequestRepository.js';
 import { DynamoDailyBudget } from '../src/services/bedrockBudget.js';
+import { DynamoStockRepository, StockConflictError } from '../src/repositories/stockRepository.js';
 
 const endpoint = process.env.DYNAMODB_ENDPOINT;
 const table = `lwm-requests-test-${Date.now()}`;
@@ -146,5 +147,37 @@ describe.skipIf(!endpoint)('DynamoDailyBudget (DynamoDB Local)', () => {
   it('fails closed (no model call) when the table is missing', async () => {
     const budget = new DynamoDailyBudget(createDocumentClient(endpoint), 'no-such-table', 3);
     expect(await budget.tryConsume()).toBe(false);
+  });
+});
+
+describe.skipIf(!endpoint)('DynamoStockRepository (DynamoDB Local)', () => {
+  const raw = new DynamoDBClient({ endpoint, region: 'ap-south-1', credentials: { accessKeyId: 'local', secretAccessKey: 'local' } });
+  const stockTable = `lwm-stock-test-${Date.now()}`;
+  let stock: DynamoStockRepository;
+  beforeAll(async () => {
+    await raw.send(new CreateTableCommand({
+      TableName: stockTable, BillingMode: 'PAY_PER_REQUEST',
+      AttributeDefinitions: [{ AttributeName: 'collection_point', AttributeType: 'S' }, { AttributeName: 'item', AttributeType: 'S' }],
+      KeySchema: [{ AttributeName: 'collection_point', KeyType: 'HASH' }, { AttributeName: 'item', KeyType: 'RANGE' }],
+    }));
+    stock = new DynamoStockRepository(createDocumentClient(endpoint), stockTable);
+  });
+  afterAll(async () => { await raw.send(new DeleteTableCommand({ TableName: stockTable })); });
+
+  it('set: create once, then only with the current version', async () => {
+    expect((await stock.set('P1', 'blanket', 10, 0, 'c', 't1')).version).toBe(1);
+    await expect(stock.set('P1', 'blanket', 5, 0, 'c', 't2')).rejects.toBeInstanceOf(StockConflictError);
+    expect((await stock.set('P1', 'blanket', 12, 1, 'c', 't3')).quantity).toBe(12);
+    await expect(stock.set('P1', 'blanket', 1, 1, 'c', 't4')).rejects.toBeInstanceOf(StockConflictError);
+    expect((await stock.list()).length).toBe(1);
+  });
+
+  it('adjust: 20 concurrent takes of 1 from 12 → exactly 12 succeed, quantity ends at 0', async () => {
+    const results = await Promise.allSettled(Array.from({ length: 20 }, (_, i) => stock.adjust('P1', 'blanket', -1, `v${i}`, 't')));
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(12);
+    expect((await stock.get('P1', 'blanket'))!.quantity).toBe(0);
+    await expect(stock.adjust('P1', 'blanket', -1, 'v', 't')).rejects.toBeInstanceOf(StockConflictError);
+    expect((await stock.adjust('P1', 'blanket', 5, 'c', 't')).quantity).toBe(5);
+    await expect(stock.adjust('Ghost', 'blanket', 5, 'c', 't')).rejects.toBeInstanceOf(StockConflictError);
   });
 });

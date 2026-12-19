@@ -430,6 +430,24 @@ Resources:
         Verify: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: '/coordinator/volunteers/{sub}/verify', Method: POST, Auth: { Authorizer: CognitoJwt } } }
         Unverify: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: '/coordinator/volunteers/{sub}/unverify', Method: POST, Auth: { Authorizer: CognitoJwt } } }
 
+  StockFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/dist/stock
+      Description: GET/PUT /stock and POST /stock/adjust. Collection-point stock with conditional writes.
+      Environment:
+        Variables:
+          STOCK_TABLE: !Ref StockTable
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:Scan, dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+              Resource: !GetAtt StockTable.Arn
+      Events:
+        Get: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /stock, Method: GET, Auth: { Authorizer: CognitoJwt } } }
+        Put: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /stock, Method: PUT, Auth: { Authorizer: CognitoJwt } } }
+        Adjust: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /stock/adjust, Method: POST, Auth: { Authorizer: CognitoJwt } } }
+
   # ---------------------------------------------------------------- Logs
   # Explicit log groups: bounded retention and deleted with the stack (implicit ones never expire and stay behind).
   HealthLogGroup:
@@ -457,6 +475,9 @@ Resources:
   CoordinatorVolunteersLogGroup:
     Type: AWS::Logs::LogGroup
     Properties: { LogGroupName: !Sub '/aws/lambda/${CoordinatorVolunteersFunction}', RetentionInDays: !Ref LogRetentionDays }
+  StockLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub '/aws/lambda/${StockFunction}', RetentionInDays: !Ref LogRetentionDays }
 
 Outputs:
   AppUrl:

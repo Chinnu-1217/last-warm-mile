@@ -16,7 +16,11 @@ _Last updated: 2026-12-19 · deployed · Phase 5.1 (coordinator tools) complete 
 - Frontend: Home, Report (text + device or manual location, example chips, extraction result), Volunteer ranked list (score breakdown bar, reason, tags, distance, auto-refresh), Coordinator placeholder, 404. Loading and error states throughout.
 
 ## In progress
-Nothing is half-finished. **Phase 5.1 + 5.2 done in code** (need `bash scripts/deploy.sh` to go live); 5.3 stock panel next.
+Nothing is half-finished. **Phase 5 complete in code** (5.1 + 5.2 + 5.3; needs `bash scripts/deploy.sh` to go live). Next: Phase 4 (voice) or Phase 6 (duplicates, EventBridge, SNS); owner chooses.
+
+### Phase 5.3 (done 2026-12-19)
+- `stockRepository.ts` (Dynamo + memory), `stock` Lambda (`GET/PUT /stock`, `POST /stock/adjust`), D-038; `StockPanel` (coordinator + volunteer modes).
+- Tests: `tests/stock.test.ts` (4), 2 DynamoDB Local tests (incl. 20-way concurrent take), `scripts/e2e/stock-flow.cjs` 9/9 PASS; smoke checks 401 on `/stock` routes.
 
 ### Phase 5.2 (done 2026-12-19)
 - `frontend/src/components/map/` (`RequestMap`, `PinPicker`, `mapConfig`), D-037. Map above the Volunteer list and on the Coordinator dashboard; pin picker in the Report page's manual-location mode.
@@ -98,9 +102,10 @@ DynamoDB Local 79/79; cfn-lint clean; local SAM transform OK (38 resources); cla
 
 ## Last successful test results (2026-12-19, Phase 5.1)
 ```
-npm run check: backend 87 passed | 10 skipped; frontend 14 passed; 8 Lambda bundles; vite build OK
-DYNAMODB_ENDPOINT=http://localhost:8000 npx vitest run → 97/97 (incl. release/close transactions)
-cfn-lint infra/template.yaml → clean; local SAM transform → 51 resources, cfn-lint clean
+npm run check: backend 91 passed | 12 skipped; frontend 14 passed; 9 Lambda bundles; vite build OK   (after 5.3)
+DYNAMODB_ENDPOINT=http://localhost:8000 npx vitest run → 103/103 (release/close transactions, stock locking + 20-way take race)
+cfn-lint infra/template.yaml → clean; local SAM transform → 57 resources, cfn-lint clean
+Browser E2E stock-flow.cjs → 9/9 PASS, 0 console errors
 Browser E2E coordinator-flow.cjs → 10/10 PASS (verify, volunteer release, re-claim, coordinator release, close test report), 0 console errors
 Browser E2E claim-flow.cjs → PASS incl. pin picker + map marker (5.2), 0 console errors
 ```
@@ -124,7 +129,7 @@ Playwright: /requests desktop + mobile, /report submit flow → OK, 0 console er
 ```
 
 ## Exact next steps
-0. (Owner) Redeploy for Phase 5.1: `git pull` then `bash scripts/deploy.sh`. Then Coordinator tab → close the 4 TEST reports.
+0. (Owner) Redeploy for Phase 5 (5.1–5.3): `git pull` then `bash scripts/deploy.sh`. Then Coordinator tab → close the 4 TEST reports.
 1. (User) Configure AWS credentials; enable Claude Opus 5.5 model access in Bedrock (ap-south-1); approve the first `sam deploy`.
 2. First deploy + live verification (HANDOFF.md "The exact next task").
 3. Then Phase 5 (map, coordinator dashboard incl. in-app volunteer verification and claim release) or Phase 4 (voice); owner chooses.

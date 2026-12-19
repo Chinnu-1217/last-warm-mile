@@ -152,3 +152,15 @@ fieldset.location { border: 0; padding: 0; margin: 0.5rem 0 0; }
 .view-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
 .view-toggle button { font: inherit; font-size: 0.85rem; background: none; color: var(--muted); border: 0; padding: 0.35rem 0.8rem; cursor: pointer; min-height: 36px; }
 .view-toggle button[aria-pressed='true'] { background: var(--panel-2); color: var(--text); }
+
+/* Stock panel */
+.stock { margin-top: 1rem; }
+.stock-point h3 { font-size: 1rem; margin: 1rem 0 0.3rem; }
+.stock table { width: 100%; border-collapse: collapse; }
+.stock td { padding: 0.35rem 0.4rem; border-top: 1px solid var(--line); vertical-align: middle; }
+.stock tr.low td:first-child { color: #ffb4a0; }
+.stock .tag { margin-left: 0.4rem; }
+.qty { width: 5.5rem; }
+.stock-add { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 1rem; }
+.stock-add input:first-child { flex: 1 1 16rem; }
+.stock-add select { font: inherit; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 0.35rem 0.5rem; }

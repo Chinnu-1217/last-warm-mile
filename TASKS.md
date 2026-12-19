@@ -74,7 +74,7 @@ EventBridge re-ranking.
 ## Phase 5: Maps and coordinator dashboard
 - [x] 5.1 Coordinator tools (2026-12-19): in-app verify/unverify (Cognito `volunteers` group, D-035); release a claim (claimer or coordinator); close OPEN requests with a reason (new status `CLOSED`, D-036); "Release" on My claims; dashboard lists claimed + open requests
 - [x] 5.2 Leaflet + OSM tiles (2026-12-19, D-037): colour-coded markers on Volunteer + Coordinator pages (exact dots for verified volunteers, ~700 m shaded areas for the public); tap-to-pin picker on the Report page; Leaflet lazy-loaded
-- [ ] 5.3 Stock management (`GET/PUT /stock`) panel on the dashboard
+- [x] 5.3 Stock (2026-12-19, D-038): `GET /stock` (verified volunteers + coordinators), `PUT /stock` (coordinators, optimistic `version`), `POST /stock/adjust` (atomic, never below 0; volunteers may only take 1–50); dashboard panel with low-stock flag + "blankets needed vs in stock"; "Pick up supplies" on My claims
 
 ## Phase 6: Advanced
 - [ ] Duplicate detection: OPEN request within ~150 m and 2 h → merge (reports_count+1, append source_text), conditional update

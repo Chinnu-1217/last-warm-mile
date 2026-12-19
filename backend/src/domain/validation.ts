@@ -50,3 +50,26 @@ export const closeSchema = z
     note: z.string().trim().max(200).optional(),
   })
   .strict();
+
+/** Collection point names: what coordinators call the place ("Assi Ghat NGO office"). No markup characters. */
+const collectionPoint = z.string().trim().min(2).max(60).regex(/^[\p{L}\p{N} .,'()&/-]+$/u, 'Use letters, numbers and simple punctuation');
+const stockItem = z.enum(['blanket', 'food', 'medicine', 'clothing']);
+
+/** PUT /stock (coordinators). expected_version 0 = new entry. */
+export const setStockSchema = z
+  .object({
+    collection_point: collectionPoint,
+    item: stockItem,
+    quantity: z.number().int().min(0).max(100_000),
+    expected_version: z.number().int().min(0),
+  })
+  .strict();
+
+/** POST /stock/adjust. Volunteers: only negative deltas down to -50 (taking items); coordinators: ±10 000. */
+export const adjustStockSchema = z
+  .object({
+    collection_point: collectionPoint,
+    item: stockItem,
+    delta: z.number().int().min(-10_000).max(10_000).refine((d) => d !== 0, 'delta must not be 0'),
+  })
+  .strict();

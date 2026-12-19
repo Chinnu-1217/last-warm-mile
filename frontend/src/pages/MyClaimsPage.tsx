@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import RequestCard from '../components/RequestCard';
+import StockPanel from '../components/StockPanel';
 import { ErrorBox, Spinner } from '../components/StatusMessage';
 import { ApiError, deliverRequest, listRequests, releaseRequest } from '../lib/api';
 import { timeAgo } from '../lib/format';
-import { useIdentity } from '../lib/identity';
+import { isVerified, useIdentity } from '../lib/identity';
 import type { RankedRequest } from '../lib/types';
 
 function DeliverControls({ request, onDone }: { request: RankedRequest; onDone: () => void }) {
@@ -110,6 +111,8 @@ export default function MyClaimsPage() {
           <RequestCard key={r.id} request={r} actions={<DeliverControls request={r} onDone={() => void load()} />} />
         ))}
       </div>
+
+      {isVerified(identity) ? <StockPanel mode="volunteer" /> : null}
 
       {delivered && delivered.length > 0 ? (
         <>

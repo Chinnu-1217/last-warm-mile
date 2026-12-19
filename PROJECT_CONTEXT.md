@@ -164,7 +164,7 @@ request_id, volunteer_id, claimed_at, delivered_at, note. One claim per request 
 Daily counters, e.g. `bedrock#2026-12-18` → `count`; TTL attribute `expires_at` (3 days). Not retained (D-032).
 
 ### Stock (`StockTable`): PK `collection_point`, SK `item`
-collection_point, item, quantity. Used from Phase 5.
+collection_point, item (blanket/food/medicine/clothing), quantity, version, updated_at, updated_by. Optimistic locking on set, atomic non-negative adjust (D-038).
 
 ## 6. Priority score
 
@@ -191,7 +191,11 @@ waiting time is always current (see DECISIONS D-007). Frontend bands: ≥50 crit
 | GET | /volunteers/me | JWT (authorizer) | ✅ | `{sub, groups, verified, coordinator, profile \| null}` |
 | PUT | /volunteers/me | JWT (authorizer) | ✅ | Body `{name (2–60), active? = true}` → same shape; own profile only |
 | POST | /uploads/voice | none | ⏳ P4 | Pre-signed S3 URL |
-| GET/PUT | /stock | coordinator | ⏳ P5 | Stock panel |
+| GET | /stock | verified volunteer / coordinator | ✅ P5.3 | Stock by collection point |
+| PUT | /stock | coordinator | ✅ P5.3 | Set a count (`expected_version`) |
+| POST | /stock/adjust | verified (volunteers: take 1–50) | ✅ P5.3 | Atomic +/− |
+| POST | /requests/{id}/release, /close | claimer or coordinator / coordinator | ✅ P5.1 | Release claim / close request |
+| GET, POST | /coordinator/volunteers[/{sub}/verify\|unverify] | coordinator | ✅ P5.1 | In-app verification |
 
 Errors: `{error: string, details?: string[]}` with 400 (validation), 404, 413, 422 (location could not be resolved), 500 (no internals leaked).
 
