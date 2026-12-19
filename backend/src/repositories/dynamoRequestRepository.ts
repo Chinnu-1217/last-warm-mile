@@ -3,7 +3,7 @@ import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactW
 import { ConflictError, NotFoundError } from '../domain/errors.js';
 import { explainCloseFailure, explainDeliverFailure, explainReleaseFailure } from './deliverRules.js';
 import type { AssistanceRequest, CloseReason, RequestStatus } from '../domain/types.js';
-import type { MergePatch, RequestRepository } from './requestRepository.js';
+import type { AlertField, MergePatch, RequestRepository } from './requestRepository.js';
 
 /** GSI name; must match infra/template.yaml. */
 export const STATUS_INDEX = 'status-created_at-index';
@@ -153,6 +153,42 @@ export class DynamoRequestRepository implements RequestRepository {
     } catch (err) {
       if (err instanceof ConditionalCheckFailedException) return null;
       throw err;
+    }
+  }
+
+  async markAlerted(id: string, field: AlertField, status: 'OPEN' | 'CLAIMED', at: string): Promise<boolean> {
+    try {
+      await this.doc.send(
+        new UpdateCommand({
+          TableName: this.tableName,
+          Key: { id },
+          UpdateExpression: 'SET #f = :at',
+          ConditionExpression: 'attribute_exists(id) AND #s = :s AND attribute_not_exists(#f)',
+          ExpressionAttributeNames: { '#f': field, '#s': 'status' },
+          ExpressionAttributeValues: { ':at': at, ':s': status },
+        }),
+      );
+      return true;
+    } catch (err) {
+      if (err instanceof ConditionalCheckFailedException) return false;
+      throw err;
+    }
+  }
+
+  async clearAlerted(id: string, field: AlertField, at: string): Promise<void> {
+    try {
+      await this.doc.send(
+        new UpdateCommand({
+          TableName: this.tableName,
+          Key: { id },
+          UpdateExpression: 'REMOVE #f',
+          ConditionExpression: '#f = :at',
+          ExpressionAttributeNames: { '#f': field },
+          ExpressionAttributeValues: { ':at': at },
+        }),
+      );
+    } catch (err) {
+      if (!(err instanceof ConditionalCheckFailedException)) throw err;
     }
   }
 

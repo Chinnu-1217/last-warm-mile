@@ -138,7 +138,7 @@ cd infra && sam deploy --guided   # samconfig.toml sets BedrockModelId=anthropic
 - Claimed/delivered cards show the score stored at report time (not rescored); intentional.
 
 ## Last completed task
-**Phase 5.1 coordinator tools (2026-12-19)**: in-app volunteer verification (D-035), release/close with status `CLOSED` (D-036), dashboard UI, tests + E2E. **Phase 5.2 map (D-037)** and **5.3 stock (D-038)** done too: Phase 5 is complete in code, not yet redeployed. **Next:** owner redeploys and live-tests the Coordinator tab; then Phase 4 (voice: private S3 bucket + 1-day lifecycle + delete after Transcribe) or Phase 6 (duplicate merge, EventBridge re-rank, SNS), owner's choice.
+**Phase 5.1 coordinator tools (2026-12-19)**: in-app volunteer verification (D-035), release/close with status `CLOSED` (D-036), dashboard UI, tests + E2E. **Phase 5.2 map (D-037)** and **5.3 stock (D-038)** done too: Phase 5 is complete in code, not yet redeployed. **Phase 6 (2026-12-19)** done too: duplicate merge (D-039), 10-minute scheduled check + SNS alerts + dashboard "Needs attention" (D-040). Not yet redeployed. **Next:** owner redeploys, runs `bash scripts/subscribe-alerts.sh <email>`; then Phase 4 (voice: private S3 bucket, 1-day lifecycle, delete after Transcribe) and Phase 7 (simulated seed data, demo script, final review).
 
 Earlier: Phase 3.2: Cognito user pool/app client/domain/groups + `CognitoJwt` authorizer in SAM; `GET /volunteer/requests` (authorized, exact) vs public `GET /requests` (coarse) (D-029); `GET/PUT /volunteers/me`; frontend managed-login + PKCE sign-in without a library (D-030), Profile page. All checks green; both browser E2E scripts pass.
 

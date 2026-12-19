@@ -124,6 +124,18 @@ describe.skipIf(!endpoint)('DynamoRequestRepository (DynamoDB Local)', () => {
     expect(await repo.merge('m1', (await repo.get('m1'))!.updated_at, patch)).toBeNull(); // not OPEN
     expect(await repo.merge('ghost', 'x', patch)).toBeNull();
   });
+  it('markAlerted: once, only in the given status; clearAlerted undoes only its own mark', async () => {
+    await repo.create(req('al1', 'OPEN', '2026-12-18T16:00:00Z'));
+    const both = await Promise.all([1, 2].map(() => repo.markAlerted('al1', 'escalated_at', 'OPEN', 'T1')));
+    expect(both.filter(Boolean)).toHaveLength(1);
+    expect(await repo.markAlerted('al1', 'escalated_at', 'OPEN', 'T2')).toBe(false);
+    await repo.clearAlerted('al1', 'escalated_at', 'T2'); // not ours: no-op
+    expect((await repo.get('al1'))!.escalated_at).toBe('T1');
+    await repo.clearAlerted('al1', 'escalated_at', 'T1');
+    expect((await repo.get('al1'))!.escalated_at).toBeUndefined();
+    expect(await repo.markAlerted('al1', 'stale_claim_alerted_at', 'CLAIMED', 'T3')).toBe(false); // wrong status
+    expect(await repo.markAlerted('ghost', 'escalated_at', 'OPEN', 'T3')).toBe(false);
+  });
 });
 
 describe.skipIf(!endpoint)('DynamoDailyBudget (DynamoDB Local)', () => {

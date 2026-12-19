@@ -1,5 +1,7 @@
 import type { AssistanceRequest, CloseReason, RequestStatus } from '../domain/types.js';
 
+export type AlertField = 'escalated_at' | 'stale_claim_alerted_at';
+
 /** Fields a duplicate merge rewrites (computed by the service from the current request + the new report). */
 export interface MergePatch {
   reports_count: number;
@@ -37,6 +39,13 @@ export interface RequestRepository {
    * caller can re-read and retry, or create a new request.
    */
   merge(id: string, expectedUpdatedAt: string, patch: MergePatch): Promise<AssistanceRequest | null>;
+  /**
+   * Records that an alert was sent (sets `field` once). True only for the caller that set it, and only if the
+   * request still has `status`; this is what makes alerts go out once even if two checks overlap (D-040).
+   */
+  markAlerted(id: string, field: AlertField, status: 'OPEN' | 'CLAIMED', at: string): Promise<boolean>;
+  /** Undoes markAlerted (only if it still holds `at`), so a failed send is retried by the next check. */
+  clearAlerted(id: string, field: AlertField, at: string): Promise<void>;
   /** Atomically OPEN → CLOSED (coordinators only; enforced by the handler). Throws NotFoundError or ConflictError. */
   close(id: string, actorId: string, reason: CloseReason, note: string | undefined, at: string): Promise<AssistanceRequest>;
 }

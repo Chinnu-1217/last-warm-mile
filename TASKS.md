@@ -78,8 +78,9 @@ EventBridge re-ranking.
 
 ## Phase 6: Advanced
 - [x] 6.1 Duplicate merge (2026-12-19, D-039): same need, ≤ 150 m, last report ≤ 2 h ago → reports_count+1, people = max, texts appended (≤ 10), urgency words merged; conditional update on `updated_at` with 3 retries; identical text = `repeat` (not counted); reporter sees "added to an existing report"
-- [ ] EventBridge (rate 10 min) → re-rank + escalate long-waiting critical requests
-- [ ] SNS / in-app notifications
+- [x] 6.2 EventBridge Scheduler (rate 10 min) → `scheduledCheck` Lambda: rescores OPEN requests, escalates critical (score ≥ 50) unclaimed ≥ 30 min, flags claims ≥ 2 h without delivery; each alerted once via conditional write; failed send undoes the marks (D-040)
+- [x] 6.3 SNS topic `AlertTopic` + `scripts/subscribe-alerts.sh` (no email in the repo); one summary email per run without coordinates/report text; dashboard "Needs attention" box with the same thresholds
+- [ ] (Owner) after redeploy: `bash scripts/subscribe-alerts.sh <coordinator email>` and click the confirmation link
 
 ## Phase 7: Testing and deployment
 - [ ] 40 simulated sample reports (`is_simulated=true`) seed script

@@ -18,6 +18,10 @@ The teammate then **signs out and in again**.
 any coordinator can verify or unverify volunteers in the app: **Coordinator** tab → **Volunteers** → **Verify** (D-035).
 The person's app picks up the change at their next sign-in, or within about an hour.
 
+**Alert emails (Phase 6):** coordinators can get an email when a critical request waits 30+ minutes unclaimed or a
+claim is stuck for 2+ hours. The owner runs `bash scripts/subscribe-alerts.sh their@email` once per person (or SNS
+console → topic `AlertTopic` → Create subscription → Email), and that person clicks the confirmation link.
+
 Cognito's built-in email sender allows about **50 emails/day** (sign-up codes, resets). Fine for a team; switch to SES
 before a large public volunteer drive.
 

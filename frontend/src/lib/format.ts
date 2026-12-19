@@ -43,3 +43,14 @@ export function breakdownParts(b: ScoreBreakdown): Array<{ label: string; value:
 export function mapLink(lat: number, lon: number): string {
   return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=18/${lat}/${lon}`;
 }
+
+/** Same thresholds as the backend's scheduled check (backend/src/domain/alerts.ts, D-040). */
+export const ATTENTION = { escalateScore: 50, escalateAfterMinutes: 30, staleClaimHours: 2 } as const;
+
+/** Critical and unclaimed for ≥ 30 min, or claimed ≥ 2 h ago without delivery. */
+export function needsAttention(r: { status: string; score: number; created_at: string; claimed_at?: string }, now: Date = new Date()): 'critical-unclaimed' | 'stuck-claim' | null {
+  const minutes = (iso: string) => (now.getTime() - new Date(iso).getTime()) / 60_000;
+  if (r.status === 'OPEN' && r.score >= ATTENTION.escalateScore && minutes(r.created_at) >= ATTENTION.escalateAfterMinutes) return 'critical-unclaimed';
+  if (r.status === 'CLAIMED' && r.claimed_at && minutes(r.claimed_at) >= ATTENTION.staleClaimHours * 60) return 'stuck-claim';
+  return null;
+}

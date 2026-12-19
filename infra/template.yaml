@@ -448,6 +448,42 @@ Resources:
         Put: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /stock, Method: PUT, Auth: { Authorizer: CognitoJwt } } }
         Adjust: { Type: HttpApi, Properties: { ApiId: !Ref HttpApi, Path: /stock/adjust, Method: POST, Auth: { Authorizer: CognitoJwt } } }
 
+  # ---------------------------------------------------------------- Alerts (Phase 6, D-040)
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    # Subscribers are added outside the template (scripts/subscribe-alerts.sh or the SNS console), so no email
+    # address is ever committed to this public repo. No subscribers = alerts are dropped (the dashboard still shows them).
+    Properties:
+      DisplayName: Last Warm Mile alerts
+
+  ScheduledCheckFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/dist/scheduledCheck
+      Description: Every 10 min. Alerts coordinators once about critical unclaimed requests and stuck claims.
+      Timeout: 30
+      Environment:
+        Variables:
+          ALERT_TOPIC_ARN: !Ref AlertTopic
+          APP_URL: !Sub 'https://main.${WebApp.DefaultDomain}'
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:Query]
+              Resource: !Sub '${RequestsTable.Arn}/index/status-created_at-index'
+            - Effect: Allow
+              Action: [dynamodb:UpdateItem]
+              Resource: !GetAtt RequestsTable.Arn
+            - Effect: Allow
+              Action: [sns:Publish]
+              Resource: !Ref AlertTopic
+      Events:
+        Every10Minutes:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: rate(10 minutes)
+            Description: Last Warm Mile scheduled check (escalations, stuck claims)
+
   # ---------------------------------------------------------------- Logs
   # Explicit log groups: bounded retention and deleted with the stack (implicit ones never expire and stay behind).
   HealthLogGroup:
@@ -478,6 +514,9 @@ Resources:
   StockLogGroup:
     Type: AWS::Logs::LogGroup
     Properties: { LogGroupName: !Sub '/aws/lambda/${StockFunction}', RetentionInDays: !Ref LogRetentionDays }
+  ScheduledCheckLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub '/aws/lambda/${ScheduledCheckFunction}', RetentionInDays: !Ref LogRetentionDays }
 
 Outputs:
   AppUrl:
@@ -498,6 +537,9 @@ Outputs:
   CognitoDomainUrl:
     Description: VITE_COGNITO_DOMAIN
     Value: !Sub 'https://${UserPoolDomain}.auth.${AWS::Region}.amazoncognito.com'
+  AlertTopicArn:
+    Description: SNS topic for coordinator alerts (subscribe more emails in the SNS console)
+    Value: !Ref AlertTopic
   RequestsTableName: { Value: !Ref RequestsTable }
   VolunteersTableName: { Value: !Ref VolunteersTable }
   ClaimsTableName: { Value: !Ref ClaimsTable }

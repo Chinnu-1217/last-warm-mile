@@ -16,7 +16,12 @@ _Last updated: 2026-12-19 · deployed · Phase 5.1 (coordinator tools) complete 
 - Frontend: Home, Report (text + device or manual location, example chips, extraction result), Volunteer ranked list (score breakdown bar, reason, tags, distance, auto-refresh), Coordinator placeholder, 404. Loading and error states throughout.
 
 ## In progress
-Nothing is half-finished. **Phase 5 complete in code** (5.1 + 5.2 + 5.3; needs `bash scripts/deploy.sh` to go live). Next: Phase 4 (voice) or Phase 6 (duplicates, EventBridge, SNS); owner chooses.
+Nothing is half-finished. **Phases 5 and 6 complete in code** (need `bash scripts/deploy.sh` to go live). Next: Phase 4 (voice) and Phase 7 (seed data, demo script, final review).
+
+### Phase 6 (done 2026-12-19)
+- 6.1 duplicate merge at ingest (D-039): `findDuplicate`, `normalizeReportText`, `repo.merge` (conditional on `updated_at`), outcomes `new`/`merged`/`repeat`; Report page explains a merge.
+- 6.2/6.3 `domain/alerts.ts`, `services/alerts.ts`, `handlers/scheduledCheck.ts`, `repo.markAlerted/clearAlerted`; SAM `AlertTopic`, `ScheduledCheckFunction` (ScheduleV2 rate 10 min), output `AlertTopicArn`; `scripts/subscribe-alerts.sh`; dashboard "Needs attention" (D-040).
+- Tests: `duplicates.test.ts` (6), `alerts.test.ts` (7), frontend `needsAttention`, DynamoDB Local merge + markAlerted; the real handler run locally (alerted once, quiet on the second run).
 
 ### Phase 5.3 (done 2026-12-19)
 - `stockRepository.ts` (Dynamo + memory), `stock` Lambda (`GET/PUT /stock`, `POST /stock/adjust`), D-038; `StockPanel` (coordinator + volunteer modes).
@@ -100,7 +105,14 @@ uncapped Bedrock spend on the public report route → daily cap, fails closed (D
 deploy-script stack guard (D-033). Audit test run: `npm run check` backend 71 passed | 8 skipped, frontend 14 passed;
 DynamoDB Local 79/79; cfn-lint clean; local SAM transform OK (38 resources); claim-flow + cognito-flow E2E PASS.
 
-## Last successful test results (2026-12-19, Phase 5.1)
+## Last successful test results (2026-12-19, Phase 6)
+```
+npm run check: backend 104 passed | 14 skipped; frontend 15 passed; 10 Lambda bundles; vite build OK
+DYNAMODB_ENDPOINT=http://localhost:8000 npx vitest run → 118/118
+cfn-lint clean; local SAM transform → 63 resources, cfn-lint clean
+Browser E2E: claim-flow, coordinator-flow (test report moved 1 km so it isn't merged), stock-flow → all PASS, 0 console errors
+```
+## Phase 5 test results (2026-12-19)
 ```
 npm run check: backend 91 passed | 12 skipped; frontend 14 passed; 9 Lambda bundles; vite build OK   (after 5.3)
 DYNAMODB_ENDPOINT=http://localhost:8000 npx vitest run → 103/103 (release/close transactions, stock locking + 20-way take race)
@@ -129,7 +141,7 @@ Playwright: /requests desktop + mobile, /report submit flow → OK, 0 console er
 ```
 
 ## Exact next steps
-0. (Owner) Redeploy for Phase 5 (5.1–5.3): `git pull` then `bash scripts/deploy.sh`. Then Coordinator tab → close the 4 TEST reports.
+0. (Owner) Redeploy for Phases 5–6, then `bash scripts/subscribe-alerts.sh <email>` and confirm the email: `git pull` then `bash scripts/deploy.sh`. Then Coordinator tab → close the 4 TEST reports.
 1. (User) Configure AWS credentials; enable Claude Opus 5.5 model access in Bedrock (ap-south-1); approve the first `sam deploy`.
 2. First deploy + live verification (HANDOFF.md "The exact next task").
 3. Then Phase 5 (map, coordinator dashboard incl. in-app volunteer verification and claim release) or Phase 4 (voice); owner chooses.

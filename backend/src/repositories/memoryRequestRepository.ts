@@ -3,7 +3,7 @@ import { dirname } from 'node:path';
 import { ConflictError, NotFoundError } from '../domain/errors.js';
 import type { AssistanceRequest, Claim, CloseReason, RequestStatus } from '../domain/types.js';
 import { explainCloseFailure, explainDeliverFailure, explainReleaseFailure } from './deliverRules.js';
-import type { MergePatch, RequestRepository } from './requestRepository.js';
+import type { AlertField, MergePatch, RequestRepository } from './requestRepository.js';
 
 /**
  * LOCAL DEVELOPMENT / TEST ONLY. Never used in deployed Lambdas (see src/lib/config.ts).
@@ -84,6 +84,23 @@ export class MemoryRequestRepository implements RequestRepository {
     this.items.set(id, updated);
     this.persist();
     return structuredClone(updated);
+  }
+
+  async markAlerted(id: string, field: AlertField, status: 'OPEN' | 'CLAIMED', at: string): Promise<boolean> {
+    const current = this.items.get(id);
+    if (!current || current.status !== status || current[field]) return false;
+    this.items.set(id, { ...current, [field]: at });
+    this.persist();
+    return true;
+  }
+
+  async clearAlerted(id: string, field: AlertField, at: string): Promise<void> {
+    const current = this.items.get(id);
+    if (!current || current[field] !== at) return;
+    const copy = { ...current };
+    delete copy[field];
+    this.items.set(id, copy);
+    this.persist();
   }
 
   async close(id: string, actorId: string, reason: CloseReason, note: string | undefined, at: string): Promise<AssistanceRequest> {

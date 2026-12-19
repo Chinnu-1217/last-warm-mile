@@ -24,8 +24,9 @@ const ok = (cond, msg) => { if (!cond) throw new Error('FAIL: ' + msg); console.
     p.on('dialog', (d) => d.accept());
     return p;
   };
-  for (const text of ['2 log Dashashwamedh ghat ke paas, kambal nahi hai', 'TEST REPORT please ignore, 1 log gate ke paas']) {
-    const r = await fetch(API + '/reports', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, lat: 25.3065, lon: 83.0104 }) });
+  // Two different spots (~1 km apart): reports at the same spot with the same need would be merged (D-039).
+  for (const [text, lat] of [['2 log Dashashwamedh ghat ke paas, kambal nahi hai', 25.3065], ['TEST REPORT please ignore, 1 log gate ke paas', 25.3155]]) {
+    const r = await fetch(API + '/reports', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, lat, lon: 83.0104 }) });
     ok(r.status === 201, `report created: ${text.slice(0, 20)}…`);
   }
 

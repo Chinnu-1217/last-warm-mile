@@ -11,7 +11,7 @@ import {
   setVolunteerVerified,
   type DirectoryVolunteer,
 } from '../lib/api';
-import { timeAgo } from '../lib/format';
+import { NEED_LABEL, needsAttention, timeAgo } from '../lib/format';
 import { useIdentity } from '../lib/identity';
 import { CLOSE_REASONS, type CloseReason, type RankedRequest } from '../lib/types';
 
@@ -152,6 +152,26 @@ function ReleaseControls({ request, onDone }: { request: RankedRequest; onDone: 
   );
 }
 
+function AttentionBox({ requests }: { requests: RankedRequest[] }) {
+  const flagged = requests.map((r) => ({ r, kind: needsAttention(r) })).filter((x) => x.kind !== null);
+  if (flagged.length === 0) return <p className="ok small">✓ Nothing needs attention: no critical request waiting 30+ min, no claim older than 2 h.</p>;
+  return (
+    <div className="error-box attention" role="status">
+      <strong>Needs attention ({flagged.length})</strong>
+      <ul>
+        {flagged.map(({ r, kind }) => (
+          <li key={r.id}>
+            {kind === 'critical-unclaimed' ? '🔴 Critical, unclaimed' : '⏳ Claimed but not delivered'}: {NEED_LABEL[r.need]} for {r.people}
+            {r.place_text ? ` near ${r.place_text}` : ''}
+            <span className="muted small"> · {kind === 'critical-unclaimed' ? `reported ${timeAgo(r.created_at)}` : `claimed ${timeAgo(r.claimed_at!)}`}</span>
+          </li>
+        ))}
+      </ul>
+      <span className="muted small">Call volunteers for critical requests; release stuck claims below so someone else can go.</span>
+    </div>
+  );
+}
+
 function RequestsPanel() {
   const [open, setOpen] = useState<RankedRequest[] | null>(null);
   const [claimed, setClaimed] = useState<RankedRequest[] | null>(null);
@@ -172,6 +192,7 @@ function RequestsPanel() {
   return (
     <>
       {error ? <ErrorBox title="Requests" onRetry={() => void load()}>{error}</ErrorBox> : null}
+      {open && claimed ? <AttentionBox requests={[...claimed, ...open]} /> : null}
       {open && claimed && open.length + claimed.length > 0 ? (
         <>
           <h2 className="section-title">Map: open and claimed</h2>
