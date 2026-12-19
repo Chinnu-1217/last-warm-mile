@@ -123,8 +123,8 @@ Manual equivalent:
 ```bash
 npm run build --workspace backend
 cd infra && sam deploy --guided   # samconfig.toml sets BedrockModelId=anthropic.claude-opus-5-5 (D-022), CityName/CityViewbox=Varanasi (D-025)
-# Add AllowedOrigin=https://<amplify-domain> once the frontend is on Amplify. BedrockModelId='' disables Bedrock.
-# Also add the Amplify URLs to AuthCallbackUrls (…/auth/callback) and AuthLogoutUrls (…/), comma-separated with the localhost ones.
+# deploy.sh also builds + publishes the frontend to Amplify (scripts/deploy-frontend.sh) and prints AppUrl.
+# The Amplify URL is wired into Cognito callback/logout URLs and CORS automatically (D-034). BedrockModelId='' disables Bedrock.
 # Enable Claude Opus 5.5 model access in the Bedrock console (ap-south-1) first.
 ```
 
@@ -141,7 +141,7 @@ cd infra && sam deploy --guided   # samconfig.toml sets BedrockModelId=anthropic
 Phase 3.2: Cognito user pool/app client/domain/groups + `CognitoJwt` authorizer in SAM; `GET /volunteer/requests` (authorized, exact) vs public `GET /requests` (coarse) (D-029); `GET/PUT /volunteers/me`; frontend managed-login + PKCE sign-in without a library (D-030), Profile page. All checks green; both browser E2E scripts pass.
 
 ## Live status (2026-12-19)
-Deployed by the owner: stack `last-warm-mile` (ap-south-1), API `https://is3qpiijr7.execute-api.ap-south-1.amazonaws.com`. Live smoke **14/15** after redeploy (Nominatim and Open-Meteo live-verified). Bedrock is blocked at the AWS account level ("Operation not allowed"); a Support case is pending, and nothing needs redeploying when it's lifted. Next: owner tests sign-up → `volunteers` group → claim; remove the 4 TEST reports; then Amplify hosting.
+Deployed by the owner: stack `last-warm-mile` (ap-south-1), API `https://is3qpiijr7.execute-api.ap-south-1.amazonaws.com`. Live smoke **14/15** after redeploy (Nominatim and Open-Meteo live-verified). Bedrock is blocked at the AWS account level ("Operation not allowed"); a Support case is pending, and nothing needs redeploying when it's lifted. Amplify hosting is now in the stack (D-034): the owner redeploys with `bash scripts/deploy.sh` and shares the printed AppUrl (team guide: `docs/TEAM_ACCESS.md`). Then: sign-up → `volunteers` group → claim test; remove the 4 TEST reports.
 
 ## ▶ The exact next task (original deploy plan; steps 1–2 done)
 **First deploy and live verification of the MVP loop. Ask the owner before running `sam deploy`** (creates billable, pay-per-use resources).

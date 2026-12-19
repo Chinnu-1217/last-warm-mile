@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Deploy the Last Warm Mile backend (SAM stack `last-warm-mile`, ap-south-1) with YOUR AWS credentials.
-# Creates pay-per-use resources (DynamoDB on-demand, Lambda, HTTP API, Cognito, Bedrock calls).
+# Creates pay-per-use resources (DynamoDB on-demand, Lambda, HTTP API, Cognito, Amplify Hosting, Bedrock calls),
+# then builds the frontend and publishes it to Amplify (scripts/deploy-frontend.sh).
 # Usage (from the repo root):  bash scripts/deploy.sh            # uses your default AWS profile
 #                              AWS_PROFILE=myprofile bash scripts/deploy.sh
 set -euo pipefail
@@ -8,7 +9,7 @@ cd "$(dirname "$0")/.."
 REGION=ap-south-1
 STACK=last-warm-mile
 
-for tool in node npm aws sam; do
+for tool in node npm aws sam curl; do
   command -v "$tool" >/dev/null || { echo "Missing '$tool'. Install: Node 22, AWS CLI v2, AWS SAM CLI." >&2; exit 1; }
 done
 
@@ -38,23 +39,16 @@ rm -rf infra/.aws-sam   # never deploy a stale `sam build` output instead of tem
 
 echo "== Stack outputs =="
 out() { aws cloudformation describe-stacks --region "$REGION" --stack-name "$STACK" \
-  --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
-API_URL=$(out ApiUrl); DOMAIN=$(out CognitoDomainUrl); CLIENT=$(out UserPoolClientId); POOL=$(out UserPoolId)
-printf 'ApiUrl=%s\nCognitoDomainUrl=%s\nUserPoolClientId=%s\nUserPoolId=%s\n' "$API_URL" "$DOMAIN" "$CLIENT" "$POOL"
+  --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text | tr -d '\r'; }
+API_URL=$(out ApiUrl); APP_URL=$(out AppUrl)
+printf 'AppUrl=%s\nApiUrl=%s\nCognitoDomainUrl=%s\nUserPoolClientId=%s\nUserPoolId=%s\n' \
+  "$APP_URL" "$API_URL" "$(out CognitoDomainUrl)" "$(out UserPoolClientId)" "$(out UserPoolId)"
 
-# Public identifiers only (no secrets); file is git-ignored (.env*). Lets `npm run dev:web` use the live API + Cognito.
-if [[ -f frontend/.env.local ]]; then
-  cp frontend/.env.local "frontend/.env.local.bak.$(date +%Y%m%d%H%M%S)"
-  echo "Backed up existing frontend/.env.local"
-fi
-cat > frontend/.env.local <<ENV
-VITE_API_BASE_URL=$API_URL
-VITE_COGNITO_DOMAIN=$DOMAIN
-VITE_COGNITO_CLIENT_ID=$CLIENT
-ENV
-echo "Wrote frontend/.env.local (public values, git-ignored)."
+echo "== Frontend → Amplify Hosting =="
+bash scripts/deploy-frontend.sh
 
 echo "== Live smoke test (read-only) =="
-node scripts/smoke-live.mjs "$API_URL"
+node scripts/smoke-live.mjs "$API_URL" --app "$APP_URL"
 echo
-echo "Next: node scripts/smoke-live.mjs $API_URL --write   # also submits 2 clearly-labelled TEST reports"
+echo "Share with teammates: $APP_URL"
+echo "Next: node scripts/smoke-live.mjs $API_URL --app $APP_URL --write   # also submits 2 clearly-labelled TEST reports"

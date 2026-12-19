@@ -18,6 +18,11 @@ npm run check       # typecheck + tests + build
 Local dev has no Cognito: a **DEV** picker in the header simulates volunteers (dev builds only; the local API is the
 only thing that accepts it). For the full claim loop on real DynamoDB, see HANDOFF.md → Commands.
 
+## Team access
+After `bash scripts/deploy.sh`, share the printed **AppUrl** (`https://main.<id>.amplifyapp.com`). Teammates need no AWS
+account to use it. How to verify them, give coordinators limited console access, or add developers:
+[docs/TEAM_ACCESS.md](docs/TEAM_ACCESS.md).
+
 ## Volunteers and verification
 1. A volunteer clicks **Volunteer sign in**, creates an account on the Cognito sign-in page (email verified by
    Cognito) and sets a display name on **Profile**. They can browse requests but cannot claim yet.

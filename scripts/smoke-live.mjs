@@ -3,6 +3,7 @@
  * Live checks against a deployed API. No AWS credentials needed: it calls the public HTTP API only.
  *   node scripts/smoke-live.mjs <ApiUrl>            read-only checks
  *   node scripts/smoke-live.mjs <ApiUrl> --write    also POSTs two TEST reports (they appear in the live list!)
+ *   ... --app <AppUrl>                              also checks the hosted web app + CORS for its origin
  * Exit code 1 if any check fails. Prints what each check proved.
  */
 const [, , rawUrl, ...flags] = process.argv;
@@ -12,6 +13,8 @@ if (!rawUrl || !/^(https:\/\/|http:\/\/localhost)/.test(rawUrl)) {
 }
 const API = rawUrl.replace(/\/$/, '');
 const WRITE = flags.includes('--write');
+const appIdx = flags.indexOf('--app');
+const APP = appIdx >= 0 ? flags[appIdx + 1]?.replace(/\/$/, '') : undefined;
 let failed = 0;
 
 async function call(method, path, body, headers = {}) {
@@ -41,6 +44,20 @@ const forged = await call('GET', '/volunteer/requests', undefined, { authorizati
 check('forged/unsigned token → 401', forged.status === 401, `got ${forged.status}`);
 const dev = await call('POST', '/requests/x/claim', undefined, { 'x-dev-user': 'vol-asha,volunteers' });
 check('DEV identity header ignored in AWS → 401', dev.status === 401, `got ${dev.status}`);
+
+if (APP) {
+  const home = await fetch(APP).catch((e) => ({ status: 0, text: async () => String(e) }));
+  const html = await home.text();
+  check('web app loads', home.status === 200 && html.includes('id="root"'), `${APP} → ${home.status}`);
+  const deep = await fetch(`${APP}/auth/callback`).catch(() => ({ status: 0, text: async () => '' }));
+  check('SPA rewrite: /auth/callback serves the app', deep.status === 200 && (await deep.text()).includes('id="root"'), `got ${deep.status}`);
+  const pre = await fetch(`${API}/requests/x/claim`, { method: 'OPTIONS', headers: { origin: APP, 'access-control-request-method': 'POST', 'access-control-request-headers': 'authorization,content-type' } });
+  const allow = pre.headers.get('access-control-allow-origin');
+  check('CORS allows the web app origin', allow === APP, `allow-origin=${allow}`);
+  const evil = await fetch(`${API}/requests`, { method: 'OPTIONS', headers: { origin: 'https://evil.example', 'access-control-request-method': 'GET' } });
+  const evilAllow = evil.headers.get('access-control-allow-origin');
+  check('CORS refuses other origins', evilAllow !== 'https://evil.example' && evilAllow !== '*', `allow-origin=${evilAllow}`);
+}
 
 const bad = await call('POST', '/reports', { text: 'x' });
 check('POST /reports invalid → 400', bad.status === 400);

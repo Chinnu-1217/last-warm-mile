@@ -5,10 +5,6 @@ Description: >
   Build Lambda bundles first:  npm run build --workspace backend   (outputs backend/dist/<fn>/index.mjs)
 
 Parameters:
-  AllowedOrigin:
-    Type: String
-    Default: '*'
-    Description: Frontend origin allowed by CORS (set to the Amplify URL in production, e.g. https://main.xxxx.amplifyapp.com).
   BedrockModelId:
     Type: String
     Default: ''
@@ -44,11 +40,12 @@ Parameters:
   AuthCallbackUrls:
     Type: CommaDelimitedList
     Default: http://localhost:5173/auth/callback
-    Description: Allowed OAuth redirect URLs, e.g. http://localhost:5173/auth/callback,https://main.xxxx.amplifyapp.com/auth/callback
+    Description: >
+      Extra allowed OAuth redirect URLs (local dev). The hosted Amplify URL (…/auth/callback) is always added.
   AuthLogoutUrls:
     Type: CommaDelimitedList
     Default: http://localhost:5173/
-    Description: Allowed sign-out redirect URLs.
+    Description: Extra allowed sign-out redirect URLs. The hosted Amplify URL is always added.
   BedrockDailyLimit:
     Type: Number
     Default: 200
@@ -201,8 +198,12 @@ Resources:
       AllowedOAuthFlows: [code]
       AllowedOAuthScopes: [openid, email, profile]
       SupportedIdentityProviders: [COGNITO]
-      CallbackURLs: !Ref AuthCallbackUrls
-      LogoutURLs: !Ref AuthLogoutUrls
+      CallbackURLs: !Split
+        - ','
+        - !Join [',', [!Join [',', !Ref AuthCallbackUrls], !Sub 'https://main.${WebApp.DefaultDomain}/auth/callback']]
+      LogoutURLs: !Split
+        - ','
+        - !Join [',', [!Join [',', !Ref AuthLogoutUrls], !Sub 'https://main.${WebApp.DefaultDomain}/']]
       ExplicitAuthFlows: [ALLOW_REFRESH_TOKEN_AUTH, ALLOW_USER_SRP_AUTH]
       PreventUserExistenceErrors: ENABLED
       EnableTokenRevocation: true
@@ -237,12 +238,38 @@ Resources:
       Description: NGO/NSS coordinators
       Precedence: 1
 
+  # ---------------------------------------------------------------- Frontend hosting (Amplify)
+  # Static hosting with manual deploys (scripts/deploy.sh uploads frontend/dist): no repository connection or
+  # GitHub token needed. URL: https://main.<DefaultDomain>.
+  WebApp:
+    Type: AWS::Amplify::App
+    Properties:
+      Name: last-warm-mile
+      Description: Last Warm Mile web app (React SPA)
+      Platform: WEB
+      CustomRules:
+        # SPA: serve index.html for app routes such as /auth/callback and /my-claims; real files pass through.
+        - Source: '</^[^.]+$|\.(?!(css|gif|ico|jpg|jpeg|js|png|txt|svg|woff|woff2|ttf|map|json|webp|webmanifest)$)([^.]+$)/>'
+          Target: /index.html
+          Status: '200'
+
+  WebAppBranch:
+    Type: AWS::Amplify::Branch
+    Properties:
+      AppId: !GetAtt WebApp.AppId
+      BranchName: main
+      Stage: PRODUCTION
+      EnableAutoBuild: false
+
   # ---------------------------------------------------------------- API
   HttpApi:
     Type: AWS::Serverless::HttpApi
     Properties:
       CorsConfiguration:
-        AllowOrigins: [!Ref AllowedOrigin]
+        # The hosted frontend and local dev only (was '*' before hosting existed).
+        AllowOrigins:
+          - !Sub 'https://main.${WebApp.DefaultDomain}'
+          - http://localhost:5173
         AllowMethods: [GET, POST, PUT, OPTIONS]
         AllowHeaders: [content-type, authorization]
         MaxAge: 600
@@ -387,6 +414,12 @@ Resources:
     Properties: { LogGroupName: !Sub '/aws/lambda/${VolunteersFunction}', RetentionInDays: !Ref LogRetentionDays }
 
 Outputs:
+  AppUrl:
+    Description: Public web app URL (share this with teammates)
+    Value: !Sub 'https://main.${WebApp.DefaultDomain}'
+  AmplifyAppId:
+    Description: Amplify app used by scripts/deploy.sh for frontend uploads
+    Value: !GetAtt WebApp.AppId
   ApiUrl:
     Description: Base URL for VITE_API_BASE_URL
     Value: !Sub 'https://${HttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}'

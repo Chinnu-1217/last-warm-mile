@@ -228,7 +228,7 @@ Errors: `{error: string, details?: string[]}` with 400 (validation), 404, 413, 4
 | VITE_COGNITO_REDIRECT_URI / VITE_COGNITO_LOGOUT_URI | Optional; default `<origin>/auth/callback` and `<origin>/` |
 
 ### SAM parameters
-`AllowedOrigin` (CORS origin; set to the Amplify domain in production), `BedrockModelId` (empty = no Bedrock), `BedrockResourceArn` (default `*`; narrow to the model ARN), `CityName`, `CityViewbox`, `GeocoderUserAgent`, `CognitoDomainPrefix` (account id appended), `AuthCallbackUrls`, `AuthLogoutUrls` (comma-separated; default localhost:5173), `BedrockDailyLimit` (200), `ReportsRateLimit` (1 req/s), `ReportsBurstLimit` (5), `LogRetentionDays` (30).
+`BedrockModelId` (empty = no Bedrock), `BedrockResourceArn` (default `*`; narrow to the model ARN), `CityName`, `CityViewbox`, `GeocoderUserAgent`, `CognitoDomainPrefix` (account id appended), `AuthCallbackUrls`, `AuthLogoutUrls` (extra URLs, comma-separated; default localhost:5173; the Amplify URL is always added), `BedrockDailyLimit` (200), `ReportsRateLimit` (1 req/s), `ReportsBurstLimit` (5), `LogRetentionDays` (30).
 
 ## 9. AWS resources
 
@@ -243,7 +243,8 @@ written to the owner's `frontend/.env.local`). The table below lists what the st
 | HttpApi | API Gateway HTTP API | no |
 | HealthFunction, CreateReportFunction, ListRequestsFunction, ClaimRequestFunction, DeliverRequestFunction, VolunteersFunction | Lambda | no |
 | UserPool (Retain), UserPoolClient, UserPoolDomain, VolunteersGroup, CoordinatorsGroup; HttpApi authorizer `CognitoJwt` | Cognito | no |
-| Amplify app, S3, EventBridge, SNS | — | not defined yet |
+| WebApp (`AWS::Amplify::App`, SPA rewrite) + WebAppBranch `main` (manual deploys) | Amplify Hosting | after next deploy |
+| S3 (voice), EventBridge, SNS | — | not defined yet |
 
 IAM: each function has only the actions it needs (`dynamodb:PutItem` on Requests + `UpdateItem` on Usage + `bedrock-mantle:CreateInference` when `BedrockModelId` is set; `dynamodb:Query` on the status GSI; claim: `UpdateItem`/`GetItem` on Requests + `PutItem` on Claims; deliver: `UpdateItem`/`GetItem` on Requests + `UpdateItem` on Claims; volunteers: `GetItem`/`PutItem` on Volunteers).
 

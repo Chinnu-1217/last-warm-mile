@@ -106,4 +106,5 @@ EventBridge re-ranking.
 - [ ] Test sign-up → add to `volunteers` group → claim with a real Cognito user
 - [ ] Remove the 4 "TEST REPORT, please ignore" requests before real use (coordinator tool in Phase 5, or the DynamoDB console)
 - [x] Record outputs + smoke results in PROJECT_CONTEXT §9 / DEVELOPMENT_STATUS
-- [ ] Amplify hosting + redeploy with AllowedOrigin and Amplify auth URLs
+- [x] Amplify hosting in the SAM stack + `scripts/deploy-frontend.sh` (manual zip deploy, no GitHub link); Cognito URLs + CORS wired automatically (D-034)
+- [ ] Owner redeploys → share AppUrl with teammates (docs/TEAM_ACCESS.md)
