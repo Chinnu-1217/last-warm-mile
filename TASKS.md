@@ -102,6 +102,8 @@ EventBridge re-ranking.
 - [x] Live smoke 13/15 PASS (health, coarse public list, 401 on all authorized routes/forged token/DEV header, validation, report stored, Open-Meteo live)
 - [!] Bedrock: owner's account gets "Error 400 Operation not allowed" for Anthropic models even in the console workbench → AWS Support case (account-level restriction); app falls back to rules
 - [x] Geocode smoke failure: rule extractor missed "ke bahar" etc. → more Hindi postpositions added (redeploy needed)
-- [ ] Redeploy, re-run smoke (Nominatim live), test sign-up → verify → claim with a real Cognito user
+- [x] Redeploy + smoke (2026-12-19): **14/15 PASS**, Nominatim live-verified (`place=varanasi junction station`)
+- [ ] Test sign-up → add to `volunteers` group → claim with a real Cognito user
+- [ ] Remove the 4 "TEST REPORT, please ignore" requests before real use (coordinator tool in Phase 5, or the DynamoDB console)
 - [x] Record outputs + smoke results in PROJECT_CONTEXT §9 / DEVELOPMENT_STATUS
 - [ ] Amplify hosting + redeploy with AllowedOrigin and Amplify auth URLs
