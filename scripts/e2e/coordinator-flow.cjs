@@ -7,6 +7,9 @@
  */
 const { chromium } = require('playwright');
 const BASE = process.env.BASE_URL || 'http://localhost:5173';
+// Tests never load real OSM tiles (tile policy; also offline in CI): serve a blank 1x1 PNG.
+const BLANK_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+
 const API = process.env.API_URL || 'http://localhost:3001';
 const ok = (cond, msg) => { if (!cond) throw new Error('FAIL: ' + msg); console.log('PASS', msg); };
 (async () => {
@@ -15,6 +18,7 @@ const ok = (cond, msg) => { if (!cond) throw new Error('FAIL: ' + msg); console.
   const mk = async (sub) => {
     const ctx = await b.newContext({ viewport: { width: 1000, height: 1100 } });
     await ctx.addInitScript((s) => { localStorage.setItem('lwm-dev-identity', s); }, sub);
+    await ctx.route('https://tile.openstreetmap.org/**', (r) => r.fulfill({ contentType: 'image/png', body: BLANK_PNG }));
     const p = await ctx.newPage();
     p.on('console', (m) => m.type() === 'error' && !/40[39]/.test(m.text()) && errors.push(m.text()));
     p.on('dialog', (d) => d.accept());

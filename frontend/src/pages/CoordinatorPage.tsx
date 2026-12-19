@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import RequestCard from '../components/RequestCard';
 import { ErrorBox, Spinner } from '../components/StatusMessage';
 import {
@@ -13,6 +13,8 @@ import {
 import { timeAgo } from '../lib/format';
 import { useIdentity } from '../lib/identity';
 import { CLOSE_REASONS, type CloseReason, type RankedRequest } from '../lib/types';
+
+const RequestMap = lazy(() => import('../components/map/RequestMap'));
 
 const REASON_LABELS: Record<CloseReason, string> = {
   test: 'Test report',
@@ -169,6 +171,14 @@ function RequestsPanel() {
   return (
     <>
       {error ? <ErrorBox title="Requests" onRetry={() => void load()}>{error}</ErrorBox> : null}
+      {open && claimed && open.length + claimed.length > 0 ? (
+        <>
+          <h2 className="section-title">Map: open and claimed</h2>
+          <Suspense fallback={<Spinner label="Loading map…" />}>
+            <RequestMap requests={[...claimed, ...open]} height={380} />
+          </Suspense>
+        </>
+      ) : null}
       <h2 className="section-title">Claimed, not yet delivered ({claimed?.length ?? '…'})</h2>
       {claimed === null && !error ? <Spinner label="Loading…" /> : null}
       {claimed && claimed.length === 0 ? <p className="muted">No open claims.</p> : null}
@@ -204,7 +214,7 @@ export default function CoordinatorPage() {
       </div>
       <VolunteersPanel />
       <RequestsPanel />
-      <p className="muted small">Map, blanket stock panel and duplicate merging come next (Phase 5.2, 5.3, 6).</p>
+      <p className="muted small">Blanket stock panel and duplicate merging come next (Phase 5.3, 6).</p>
     </section>
   );
 }

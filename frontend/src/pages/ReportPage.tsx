@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { lazy, Suspense, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import ScoreBreakdown from '../components/ScoreBreakdown';
 import { ErrorBox, Spinner } from '../components/StatusMessage';
@@ -6,6 +6,8 @@ import { ApiError, submitReport } from '../lib/api';
 import { NEED_LABEL } from '../lib/format';
 import type { CreatedReport } from '../lib/types';
 import { useGeolocation } from '../lib/useGeolocation';
+
+const PinPicker = lazy(() => import('../components/map/PinPicker'));
 
 const EXAMPLES = [
   '2 log station gate ke paas, kambal nahi hai',
@@ -110,19 +112,27 @@ export default function ReportPage() {
               {geo.coords ? <span className="muted small">Location set ({geo.coords.lat.toFixed(4)}, {geo.coords.lon.toFixed(4)})</span> : null}
             </div>
           ) : (
+            <>
+            <Suspense fallback={<Spinner label="Loading map…" />}>
+              <PinPicker
+                pin={manualCoords}
+                onPick={(p) => setManual({ lat: String(p.lat), lon: String(p.lon) })}
+              />
+            </Suspense>
+            <p className="muted small">Tap the map where help is needed, or type coordinates.</p>
             <div className="row">
               <input aria-label="Latitude" inputMode="decimal" placeholder="Latitude e.g. 25.3176" value={manual.lat} onChange={(e) => setManual((m) => ({ ...m, lat: e.target.value }))} />
               <input aria-label="Longitude" inputMode="decimal" placeholder="Longitude e.g. 82.9739" value={manual.lon} onChange={(e) => setManual((m) => ({ ...m, lon: e.target.value }))} />
             </div>
+            </>
           )}
           {geo.error && !useManual ? <p className="field-error">{geo.error} You can enter coordinates instead.</p> : null}
           <button type="button" className="link-btn small" onClick={() => setUseManual((v) => !v)}>
-            {useManual ? 'Use my device location instead' : 'Enter coordinates manually'}
+            {useManual ? 'Use my device location instead' : 'Pick on a map or enter coordinates manually'}
           </button>
           {manualInvalid ? <p className="field-error">Enter a valid latitude (−90 to 90) and longitude (−180 to 180).</p> : null}
           <p className="muted small">
             No location? We'll try to find the place you describe (e.g. "station gate"). Sharing your location is more accurate.
-            A map pin picker is planned for Phase 5.
           </p>
         </fieldset>
 

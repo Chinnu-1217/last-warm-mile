@@ -13,12 +13,16 @@
  */
 const { chromium } = require('playwright');
 const BASE = process.env.BASE_URL || 'http://localhost:5173';
+// Tests never load real OSM tiles (tile policy; also offline in CI): serve a blank 1x1 PNG.
+const BLANK_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+
 (async () => {
   const b = await chromium.launch();
   const errors = [];
   const mk = async (sub) => {
     const ctx = await b.newContext({ viewport: { width: 1000, height: 1100 } });
     await ctx.addInitScript((s) => { if (s) localStorage.setItem('lwm-dev-identity', s); }, sub);
+    await ctx.route('https://tile.openstreetmap.org/**', (r) => r.fulfill({ contentType: 'image/png', body: BLANK_PNG }));
     const p = await ctx.newPage();
     p.on('console', (m) => m.type() === 'error' && !m.text().includes('409') && errors.push(m.text()));
     return p;
@@ -28,6 +32,11 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
   await rep.goto(BASE + '/report');
   await rep.click('text=teen bachche Dashashwamedh ghat ke paas, bahut thand hai');
   await rep.click('text=Enter coordinates manually');
+  await rep.waitForSelector('.leaflet-container');
+  await rep.click('.leaflet-container', { position: { x: 200, y: 140 } });
+  const picked = await rep.inputValue('[aria-label=Latitude]');
+  if (!/^\d+\.\d+$/.test(picked)) throw new Error('pin picker did not fill latitude: ' + picked);
+  console.log('1a pin picker filled', picked, await rep.inputValue('[aria-label=Longitude]'));
   await rep.fill('[aria-label=Latitude]', '25.3065');
   await rep.fill('[aria-label=Longitude]', '83.0104');
   await rep.click('button[type=submit]');
@@ -37,6 +46,8 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
   const asha = await mk('vol-asha'); const ravi = await mk('vol-ravi');
   await asha.goto(BASE + '/requests'); await ravi.goto(BASE + '/requests');
   await asha.waitForSelector('text=Claim this request'); await ravi.waitForSelector('text=Claim this request');
+  await asha.waitForSelector('.leaflet-container path.leaflet-interactive');
+  console.log('2a map shows', await asha.locator('.leaflet-container path.leaflet-interactive').count(), 'request marker(s)');
   console.log('2 both see Claim; Asha sees exact link:', await asha.isVisible('text=Open exact location in map'));
   // 3. Asha claims, Ravi tries the same (stale page)
   await asha.click('text=Claim this request');

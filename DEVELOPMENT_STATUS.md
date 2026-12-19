@@ -16,7 +16,11 @@ _Last updated: 2026-12-19 · deployed · Phase 5.1 (coordinator tools) complete 
 - Frontend: Home, Report (text + device or manual location, example chips, extraction result), Volunteer ranked list (score breakdown bar, reason, tags, distance, auto-refresh), Coordinator placeholder, 404. Loading and error states throughout.
 
 ## In progress
-Nothing is half-finished. **Phase 5.1 done in code** (needs `bash scripts/deploy.sh` to go live); 5.2 map and 5.3 stock next.
+Nothing is half-finished. **Phase 5.1 + 5.2 done in code** (need `bash scripts/deploy.sh` to go live); 5.3 stock panel next.
+
+### Phase 5.2 (done 2026-12-19)
+- `frontend/src/components/map/` (`RequestMap`, `PinPicker`, `mapConfig`), D-037. Map above the Volunteer list and on the Coordinator dashboard; pin picker in the Report page's manual-location mode.
+- E2E: claim-flow checks the pin picker fills lat/lon and the map draws the request; both E2E scripts stub OSM tiles.
 
 ### Phase 5.1 (done 2026-12-19)
 - Status `CLOSED` + repository `release()` / `close()` (DynamoDB transaction / conditional update + memory), D-036.
@@ -98,7 +102,7 @@ npm run check: backend 87 passed | 10 skipped; frontend 14 passed; 8 Lambda bund
 DYNAMODB_ENDPOINT=http://localhost:8000 npx vitest run → 97/97 (incl. release/close transactions)
 cfn-lint infra/template.yaml → clean; local SAM transform → 51 resources, cfn-lint clean
 Browser E2E coordinator-flow.cjs → 10/10 PASS (verify, volunteer release, re-claim, coordinator release, close test report), 0 console errors
-Browser E2E claim-flow.cjs → PASS (regression), 0 console errors
+Browser E2E claim-flow.cjs → PASS incl. pin picker + map marker (5.2), 0 console errors
 ```
 ## Earlier test results (2026-12-18, Phase 3.2)
 ```

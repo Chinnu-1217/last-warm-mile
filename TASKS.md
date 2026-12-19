@@ -73,7 +73,7 @@ EventBridge re-ranking.
 
 ## Phase 5: Maps and coordinator dashboard
 - [x] 5.1 Coordinator tools (2026-12-19): in-app verify/unverify (Cognito `volunteers` group, D-035); release a claim (claimer or coordinator); close OPEN requests with a reason (new status `CLOSED`, D-036); "Release" on My claims; dashboard lists claimed + open requests
-- [ ] 5.2 Leaflet + OSM tiles; colour-coded request markers (bands from `frontend/src/lib/format.ts`); pin picker on Report page
+- [x] 5.2 Leaflet + OSM tiles (2026-12-19, D-037): colour-coded markers on Volunteer + Coordinator pages (exact dots for verified volunteers, ~700 m shaded areas for the public); tap-to-pin picker on the Report page; Leaflet lazy-loaded
 - [ ] 5.3 Stock management (`GET/PUT /stock`) panel on the dashboard
 
 ## Phase 6: Advanced

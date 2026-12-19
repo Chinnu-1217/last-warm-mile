@@ -138,7 +138,7 @@ cd infra && sam deploy --guided   # samconfig.toml sets BedrockModelId=anthropic
 - Claimed/delivered cards show the score stored at report time (not rescored); intentional.
 
 ## Last completed task
-**Phase 5.1 coordinator tools (2026-12-19)**: in-app volunteer verification (D-035), release/close with status `CLOSED` (D-036), dashboard UI, tests + E2E. Not yet redeployed. **Next: 5.2 Leaflet map** (markers by band on the Volunteer + Coordinator pages, pin picker on Report; tiles from tile.openstreetmap.org with attribution; anonymous users see coarse pins only), then 5.3 stock panel.
+**Phase 5.1 coordinator tools (2026-12-19)**: in-app volunteer verification (D-035), release/close with status `CLOSED` (D-036), dashboard UI, tests + E2E. **Phase 5.2 map (D-037)** done too. Neither is redeployed yet. **Next: 5.3 stock panel**: `GET/PUT /stock` on the existing `StockTable` (coordinators write, verified volunteers read; conditional `version` to avoid lost updates), a dashboard panel, and an optional automatic decrement when a delivery note says blankets were given (only if it stays simple).
 
 Earlier: Phase 3.2: Cognito user pool/app client/domain/groups + `CognitoJwt` authorizer in SAM; `GET /volunteer/requests` (authorized, exact) vs public `GET /requests` (coarse) (D-029); `GET/PUT /volunteers/me`; frontend managed-login + PKCE sign-in without a library (D-030), Profile page. All checks green; both browser E2E scripts pass.
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import RequestCard from '../components/RequestCard';
 import { ErrorBox, Spinner } from '../components/StatusMessage';
@@ -6,6 +6,8 @@ import { ApiError, claimRequest, listRequests } from '../lib/api';
 import { isVerified, useIdentity } from '../lib/identity';
 import type { RankedRequest } from '../lib/types';
 import { useGeolocation } from '../lib/useGeolocation';
+
+const RequestMap = lazy(() => import('../components/map/RequestMap'));
 
 const REFRESH_MS = 60_000;
 
@@ -95,6 +97,11 @@ export default function RequestsPage() {
       {error ? <ErrorBox title="Could not load requests" onRetry={() => void load()}>{error}</ErrorBox> : null}
       {requests && requests.length === 0 && !error ? (
         <div className="card empty">No open requests right now. 🎉</div>
+      ) : null}
+      {requests && requests.length > 0 ? (
+        <Suspense fallback={<Spinner label="Loading map…" />}>
+          <RequestMap requests={requests} origin={geo.coords} height={300} />
+        </Suspense>
       ) : null}
       <div className="list">
         {requests?.map((r, i) => <RequestCard key={r.id} request={r} rank={i + 1} actions={claimButton(r.id)} />)}
