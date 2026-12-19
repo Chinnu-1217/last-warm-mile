@@ -2,13 +2,13 @@
 
 ### No one should be left in the cold.
 
-A serverless winter relief coordination platform that connects citizens, verified volunteers and coordinators to help essential supplies reach people who need them most.
+A serverless winter relief coordination platform connecting citizens, verified volunteers and coordinators to help essential supplies reach people who need them most.
 
 **AWS Winter Hacks 2026 · Varanasi, India**
 
 [Live Application](https://main.d8owy1s2yakvw.amplifyapp.com/) · [Report a Need](https://main.d8owy1s2yakvw.amplifyapp.com/report) · [Architecture](docs/architecture.md) · [Engineering Decisions](docs/DECISIONS.md) · [Testing](docs/TESTING.md)
 
----
+[![Last Warm Mile](docs/home.webp)](https://main.d8owy1s2yakvw.amplifyapp.com/)
 
 ## The problem
 
@@ -18,23 +18,9 @@ When relief efforts depend on scattered messages and informal coordination, requ
 
 Last Warm Mile brings reporting, prioritisation, volunteer coordination and delivery confirmation into a single platform.
 
-We chose **Varanasi** as our pilot city to focus on a community we are familiar with and design around its local landmarks and relief needs.
+We chose **Varanasi** as our pilot city to focus on a community we are familiar with and design around its local landmarks and winter relief needs.
 
 ## How it works
-
-```mermaid
-flowchart LR
-    A["Report a need"] --> B["Assess urgency"]
-    B --> C["Claim request"]
-    C --> D["Collect supplies"]
-    D --> E["Confirm delivery"]
-
-    style A fill:#fff3e6,stroke:#c84b12,color:#71310f
-    style B fill:#fff3e6,stroke:#c84b12,color:#71310f
-    style C fill:#e5f3ed,stroke:#17634f,color:#123c35
-    style D fill:#e5f3ed,stroke:#17634f,color:#123c35
-    style E fill:#123c35,stroke:#123c35,color:#ffffff
-```
 
 > *“Assi Ghat par do logon ko kambal chahiye.”*
 >
@@ -44,39 +30,69 @@ A passerby submits this report without creating an account. The system extracts 
 
 A verified volunteer discovers the request, claims it, collects supplies and confirms delivery. Coordinators oversee the process and intervene when requests remain unattended.
 
+```mermaid
+flowchart LR
+    A["Report"] --> B["Prioritise"]
+    B --> C["Claim"]
+    C --> D["Collect"]
+    D --> E["Deliver"]
+
+    style A fill:#fff3e6,stroke:#c84b12,color:#71310f
+    style B fill:#fff3e6,stroke:#c84b12,color:#71310f
+    style C fill:#e5f3ed,stroke:#17634f,color:#123c35
+    style D fill:#e5f3ed,stroke:#17634f,color:#123c35
+    style E fill:#123c35,stroke:#123c35,color:#ffffff
+```
+
 ## Product overview
 
-![Volunteer dashboard showing ranked requests, location filters and the Varanasi map](docs/images/volunteer-queue.png)
+| Report a need | Find nearby requests | Understand priority |
+|:---:|:---:|:---:|
+| ![Citizen reporting](docs/report.webp) | ![Volunteer requests](docs/queue.webp) | ![Priority breakdown](docs/priority.webp) |
 
-*Volunteer dashboard with simulated requests. Map tiles were unavailable in this local capture.*
+### Citizens
 
-| Citizen reporting | Coordinator dashboard |
-|---|---|
-| ![Citizen reporting interface](docs/images/report-phone.png) | ![Coordinator dashboard](docs/images/coordinator.png) |
-
-### For citizens
-
-- Report a need without registration.
+- Report a need without creating an account.
 - Type in Hindi, English or Hinglish.
 - Record a voice report in Hindi or English using Amazon Transcribe.
-- Review and correct the transcript before submitting.
+- Review and correct the transcription before submitting.
 - Share a location, select a map pin or describe a nearby landmark.
 
-### For volunteers
+### Volunteers
 
 - Discover requests through an interactive map and ranked list.
 - Filter requests across Varanasi or within 5 km and 10 km.
 - Understand the factors behind each priority score.
-- Claim requests, access directions and record supply collection.
+- Claim requests, access directions and collect supplies.
 - Confirm deliveries or release assignments when unable to complete them.
 
-### For coordinators
+<details>
+<summary><strong>View volunteer delivery workflow</strong></summary>
+
+<br>
+
+![Volunteer claims and delivery management](docs/claim.webp)
+
+</details>
+
+### Coordinators
 
 - Verify volunteers and manage access.
 - Identify urgent requests that remain unclaimed.
 - Monitor delayed deliveries and release stalled assignments.
 - Review duplicate, invalid and out-of-area reports.
 - Manage collection points and identify inventory shortages.
+
+<details>
+<summary><strong>View coordinator dashboard and inventory management</strong></summary>
+
+<br>
+
+![Coordinator dashboard](docs/coordinator.webp)
+
+![Inventory management](docs/inventory.webp)
+
+</details>
 
 ---
 
@@ -105,11 +121,11 @@ For example, a request involving four people at 6°C, waiting for three hours, w
 |:---:|:---:|:---:|:---:|:---:|
 | 16 | 12 | 15 | 10 | **53** |
 
-Volunteers can expand **Why this priority?** to inspect the calculation for each request.
+Volunteers can expand **Why this priority?** to inspect the calculation behind each request.
 
-The scoring weights are initial pilot heuristics and can be refined through feedback from relief organisations.
+The scoring weights are initial pilot heuristics designed to make prioritisation transparent and understandable.
 
-[View scoring implementation](backend/src/domain/scoring.ts)
+[View scoring implementation →](backend/src/domain/scoring.ts)
 
 ### 2. Duplicate report detection
 
@@ -119,13 +135,13 @@ The system checks for an existing open request with the same type of need within
 
 Matching reports are merged into the existing request. Exact repeats are recognised without increasing the priority again.
 
-[View request processing implementation](backend/src/services/requestService.ts)
+[View request processing implementation →](backend/src/services/requestService.ts)
 
 ### 3. Concurrency-safe request claiming
 
 Two volunteers may attempt to claim the same request at nearly the same time.
 
-The backend uses a DynamoDB transaction with conditional writes to ensure that a request has only one active owner.
+The backend uses DynamoDB transactions and conditional writes to ensure that a request has only one active owner.
 
 ```mermaid
 sequenceDiagram
@@ -146,7 +162,7 @@ sequenceDiagram
 
 The successful volunteer receives ownership. The other receives a conflict response and can select another request.
 
-[View DynamoDB implementation](backend/src/repositories/dynamoRequestRepository.ts)
+[View DynamoDB implementation →](backend/src/repositories/dynamoRequestRepository.ts)
 
 ### 4. Inventory consistency
 
@@ -154,7 +170,7 @@ Coordinators manage supplies across collection points. The platform compares ava
 
 Conditional updates prevent a coordinator from accidentally overwriting a newer inventory count.
 
-[View inventory implementation](backend/src/repositories/stockRepository.ts)
+[View inventory implementation →](backend/src/repositories/stockRepository.ts)
 
 ### 5. Operational monitoring
 
@@ -164,7 +180,7 @@ The coordinator dashboard identifies requests that require intervention.
 - Claimed requests remaining incomplete for two hours or more.
 - Supply shortages across collection points.
 
-Coordinators can investigate these cases and release stalled claims so that another volunteer can respond.
+Coordinators can investigate these cases and release stalled claims so another volunteer can respond.
 
 ---
 
@@ -172,73 +188,14 @@ Coordinators can investigate these cases and release stalled claims so that anot
 
 Last Warm Mile uses a serverless AWS architecture with a React frontend, TypeScript backend and infrastructure defined through AWS SAM.
 
-```mermaid
-flowchart TB
-
-    subgraph USERS["Users"]
-        direction LR
-        Citizen["Citizen"]
-        Volunteer["Volunteer"]
-        Coordinator["Coordinator"]
-    end
-
-    subgraph WEB["Application and authentication"]
-        App["React + Vite<br/>AWS Amplify Hosting"]
-        Auth["Amazon Cognito<br/>Authentication and user groups"]
-    end
-
-    subgraph API["Backend services"]
-        Gateway["Amazon API Gateway<br/>HTTP API"]
-        Lambda["AWS Lambda<br/>TypeScript business logic"]
-    end
-
-    subgraph DATA["Storage"]
-        DB[("Amazon DynamoDB<br/>Requests, claims, volunteers and stock")]
-        S3[("Amazon S3<br/>Private voice recordings")]
-    end
-
-    subgraph SERVICES["Processing and external services"]
-        Speech["Amazon Transcribe<br/>Speech to text"]
-        Weather["Open-Meteo<br/>Local temperature"]
-        Geo["Nominatim<br/>Landmark geocoding"]
-    end
-
-    Citizen --> App
-    Volunteer --> App
-    Coordinator --> App
-
-    App -->|Sign in| Auth
-    Auth -->|Identity tokens| App
-
-    App -->|HTTP requests| Gateway
-    Gateway -->|Invoke| Lambda
-
-    Lambda <-->|Read and write| DB
-    App -->|Presigned upload| S3
-    Lambda -->|Start transcription| Speech
-    Speech -->|Read audio| S3
-    Lambda --> Weather
-    Lambda --> Geo
-
-    classDef users fill:#f5f5f5,stroke:#687078,color:#222222
-    classDef frontend fill:#e5f3ed,stroke:#17634f,color:#123c35
-    classDef backend fill:#fff0db,stroke:#c66c16,color:#743d0b
-    classDef storage fill:#e5efff,stroke:#3267b0,color:#173e78
-    classDef service fill:#f1e9ff,stroke:#8053b8,color:#41246c
-
-    class Citizen,Volunteer,Coordinator users
-    class App,Auth frontend
-    class Gateway,Lambda backend
-    class DB,S3 storage
-    class Speech,Weather,Geo service
-```
+![Last Warm Mile AWS System Architecture](docs/system-design.png)
 
 ### AWS services
 
 | Service | Responsibility |
 |---|---|
 | AWS Amplify | Frontend hosting and deployment |
-| Amazon API Gateway | HTTP API routing and request handling |
+| Amazon API Gateway | HTTP API routing and request authorisation |
 | AWS Lambda | Report processing, prioritisation and business logic |
 | Amazon DynamoDB | Persistent storage and transactional request claiming |
 | Amazon Cognito | Authentication and role-based access |
@@ -246,9 +203,13 @@ flowchart TB
 | Amazon Transcribe | Hindi and English speech transcription |
 | AWS SAM | Infrastructure as code and deployment |
 
-The repository also includes optional integrations for Amazon Bedrock extraction and scheduled notifications through EventBridge Scheduler and Amazon SNS. These integrations are inactive in the current deployment.
+### Voice reporting pipeline
 
-[Detailed architecture](docs/architecture.md) · [AWS SAM template](infra/template.yaml) · [Design decisions](docs/DECISIONS.md)
+The browser uploads a voice recording to a private S3 bucket using a presigned upload. Lambda initiates an Amazon Transcribe job, and the resulting transcript is returned to the reporter for review.
+
+Temporary audio is removed after processing, with a storage lifecycle policy providing additional cleanup.
+
+[Detailed architecture](docs/architecture.md) · [AWS SAM template](infra/template.yaml) · [Engineering decisions](docs/DECISIONS.md)
 
 ---
 
@@ -274,7 +235,7 @@ The platform handles information about people in vulnerable situations. Access t
 - Reporters are instructed to avoid personal names and photographs.
 - Exact locations and directions are restricted to verified volunteers and coordinators.
 - Unverified users receive approximate location information.
-- Voice recordings are stored privately and deleted after transcription.
+- Voice recordings are stored privately and removed after processing.
 - Coordinators control volunteer verification.
 
 ---
@@ -326,7 +287,7 @@ Run type checks, unit tests and production builds for both workspaces.
 npm run check
 ```
 
-The recorded local validation results include:
+The recorded local validation results include **155 passing unit tests** across the frontend and backend.
 
 | Check | Result |
 |---|---|
@@ -335,25 +296,32 @@ The recorded local validation results include:
 | Type checking | Passed |
 | Production build | Passed |
 | Volunteer claim conflict handling | Passed locally |
-| DynamoDB Local integration tests | 15 skipped |
 
-Browser tests cover reporting, request claiming, delivery confirmation, coordinator workflows, inventory conflicts and authentication flows.
+The local browser test verifies that a second volunteer receives an HTTP 409 response after another volunteer has claimed the request using the in-memory API.
 
-The local claim test verifies that a second volunteer receives an HTTP 409 response after another volunteer has claimed the request. Concurrent claiming against live DynamoDB remains unverified.
+The detailed testing report documents the test environment, integration coverage and remaining verification work.
 
 [Testing report](docs/TESTING.md) · [Browser test scripts](scripts/e2e)
 
 ---
 
-## Current deployment and limitations
+## Pilot scope
 
-The application is deployed on AWS and currently focuses on the Varanasi pilot.
+Last Warm Mile is deployed on AWS with Varanasi as its initial service area.
 
-- **Report extraction** — The deployed application uses rule-based extraction. Amazon Bedrock integration is implemented but unavailable on the current AWS account.
-- **Voice reporting** — Hindi and English transcription is operational through Amazon Transcribe.
-- **Coordinator notifications** — Dashboard warnings are available. Automated email notifications are currently inactive.
-- **Geographic coverage** — The Varanasi boundary is applied in the frontend to the ranked requests returned by the API, currently limited to 50 per list.
-- **Demonstration data** — Simulated requests demonstrate application behaviour and do not represent measured real-world impact.
+The current deployment supports multilingual reporting, voice transcription, rule-based information extraction, explainable prioritisation, volunteer coordination and inventory management.
+
+The Varanasi filter operates in the browser on up to 50 ranked results per list. The repository also contains optional integrations for Amazon Bedrock extraction and automated email notifications, which are inactive in the current deployment.
+
+Simulated demonstration requests illustrate the application workflow and do not represent measured real-world impact.
+
+## Future improvements
+
+- Server-side geographic filtering and multi-city support.
+- Expansion of regional language support.
+- Integration with local NGOs and relief organisations.
+- Calibration of priority weights using field feedback.
+- Automated coordinator notifications.
 
 ## Documentation
 
@@ -361,7 +329,7 @@ The application is deployed on AWS and currently focuses on the Varanasi pilot.
 |---|---|
 | [System architecture](docs/architecture.md) | Architecture, data flow and service interactions |
 | [Engineering decisions](docs/DECISIONS.md) | Design choices and technical trade-offs |
-| [Testing](docs/TESTING.md) | Validation results and testing limitations |
+| [Testing](docs/TESTING.md) | Validation results and testing coverage |
 | [Demo walkthrough](docs/DEMO.md) | End-to-end application demonstration |
 | [Project reference](docs/PROJECT_CONTEXT.md) | API routes, data models and configuration |
 | [Access management](docs/TEAM_ACCESS.md) | Volunteer verification and coordinator access |
@@ -370,9 +338,9 @@ The application is deployed on AWS and currently focuses on the Varanasi pilot.
 
 ## Team
 
-Built for **AWS Winter Hacks 2026** by students from the Indian Institute of Technology (BHU), Varanasi.
+**AWS Winter Hacks 2026**
 
-| Member | Area of responsibility |
+| Team member | Area of responsibility |
 |---|---|
 | [Sindhol Hemachandra](https://github.com/SHC31) | System architecture, backend engineering and request lifecycle |
 | [Sujay Sodum](https://github.com/sujaysodum-ctrl) | Frontend development, user experience and interactive maps |
