@@ -16,7 +16,10 @@ _Last updated: 2026-12-19 · deployed · Phase 5.1 (coordinator tools) complete 
 - Frontend: Home, Report (text + device or manual location, example chips, extraction result), Volunteer ranked list (score breakdown bar, reason, tags, distance, auto-refresh), Coordinator placeholder, 404. Loading and error states throughout.
 
 ## In progress
-Nothing is half-finished. **Phases 5 and 6 complete in code** (need `bash scripts/deploy.sh` to go live). Next: Phase 4 (voice) and Phase 7 (seed data, demo script, final review).
+Nothing is half-finished. **Phases 5, 6 and 7 complete in code** (need `bash scripts/deploy.sh` to go live). Remaining: **Phase 4 (voice)**; Bedrock access (AWS Support); CSP header (D-042).
+
+### Phase 7 (done 2026-12-19)
+- 7.1 simulated demo data (D-041), 7.2 review fixes (D-042), 7.3 README diagram + `docs/DEMO.md`. Tests: backend 120/120 with DynamoDB Local; seed + guarded remove verified in memory and DynamoDB Local.
 
 ### Phase 6 (done 2026-12-19)
 - 6.1 duplicate merge at ingest (D-039): `findDuplicate`, `normalizeReportText`, `repo.merge` (conditional on `updated_at`), outcomes `new`/`merged`/`repeat`; Report page explains a merge.
