@@ -44,6 +44,11 @@ export function mapLink(lat: number, lon: number): string {
   return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=18/${lat}/${lon}`;
 }
 
+/** Turn-by-turn directions to an exact location (Google Maps URLs API; opens the maps app on phones). */
+export function directionsLink(lat: number, lon: number): string {
+  return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`;
+}
+
 /** Same thresholds as the backend's scheduled check (backend/src/domain/alerts.ts, D-040). */
 export const ATTENTION = { escalateScore: 50, escalateAfterMinutes: 30, staleClaimHours: 2 } as const;
 

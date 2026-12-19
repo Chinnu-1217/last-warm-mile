@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDistance, needsAttention, priorityBand, timeAgo } from './format';
+import { directionsLink, formatDistance, needsAttention, priorityBand, timeAgo } from './format';
 
 describe('format helpers', () => {
   it('maps scores to colour bands', () => {
@@ -29,5 +29,8 @@ describe('needsAttention (mirrors backend alert thresholds)', () => {
     expect(needsAttention({ status: 'OPEN', score: 49, created_at: '2026-12-19T18:00:00Z' }, now)).toBeNull();
     expect(needsAttention({ status: 'CLAIMED', score: 10, created_at: 'x', claimed_at: '2026-12-19T19:59:00Z' }, now)).toBe('stuck-claim');
     expect(needsAttention({ status: 'CLAIMED', score: 10, created_at: 'x', claimed_at: '2026-12-19T21:00:00Z' }, now)).toBeNull();
+  });
+  it('builds a directions link in lat,lon order', () => {
+    expect(directionsLink(25.3065, 83.0104)).toBe('https://www.google.com/maps/dir/?api=1&destination=25.3065,83.0104');
   });
 });
