@@ -76,7 +76,8 @@ Stack `last-warm-mile` in ap-south-1. API: `https://is3qpiijr7.execute-api.ap-so
 - FAIL `extraction_method=rules`: AWS returns "Error 400 Operation not allowed" for Anthropic models on this account (also in the console workbench; not the Free plan; root user). Owner is opening an AWS Support case. The rules fallback works as designed.
 - FAIL geocoding (422): the rule extractor found no place in "… station ke bahar …" (missing postposition). Fixed (more Hindi postpositions + tests) and redeployed.
 - **Redeploy + smoke (2026-12-19 07:41 UTC): 14/15 PASS.** Nominatim live-verified (report without coordinates → `place=varanasi junction station`, `location_source=geocoded`). Only Bedrock remains (AWS account restriction).
-- Live-verified so far: API Gateway + JWT authorizer (401 paths), Lambda, DynamoDB, Open-Meteo, Nominatim. Not yet: real Cognito sign-in + claim, Bedrock.
+- **Web app hosted (2026-12-19 08:04 UTC):** https://main.d8owy1s2yakvw.amplifyapp.com (Amplify, D-034). Smoke with `--app`: all PASS, including app loads (200), `/auth/callback` SPA rewrite (200), CORS allows the app origin and refuses others.
+- Live-verified so far: Amplify hosting, API Gateway + JWT authorizer (401 paths), CORS, Lambda, DynamoDB, Open-Meteo, Nominatim. Not yet: real Cognito sign-in + claim, Bedrock.
 
 ## Pre-deploy audit (2026-12-18)
 Full report and owner checklist: `docs/PRE_DEPLOY_AUDIT.md`. Fixed: unverified users could see exact locations (D-031);

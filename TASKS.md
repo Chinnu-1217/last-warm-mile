@@ -107,4 +107,6 @@ EventBridge re-ranking.
 - [ ] Remove the 4 "TEST REPORT, please ignore" requests before real use (coordinator tool in Phase 5, or the DynamoDB console)
 - [x] Record outputs + smoke results in PROJECT_CONTEXT §9 / DEVELOPMENT_STATUS
 - [x] Amplify hosting in the SAM stack + `scripts/deploy-frontend.sh` (manual zip deploy, no GitHub link); Cognito URLs + CORS wired automatically (D-034)
-- [ ] Owner redeploys → share AppUrl with teammates (docs/TEAM_ACCESS.md)
+- [x] Redeployed 2026-12-19: web app live at https://main.d8owy1s2yakvw.amplifyapp.com; smoke with `--app` all PASS (app loads, SPA rewrite, CORS allows only the app origin)
+- [ ] Teammates sign up; owner adds them to `volunteers`/`coordinators` (docs/TEAM_ACCESS.md)
+- [ ] Add a contact to `GeocoderUserAgent` (currently `LastWarmMile/1.0`; Nominatim policy asks for one)

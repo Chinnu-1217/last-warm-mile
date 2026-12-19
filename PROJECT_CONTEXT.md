@@ -233,7 +233,7 @@ Errors: `{error: string, details?: string[]}` with 400 (validation), 404, 413, 4
 ## 9. AWS resources
 
 **Deployed 2026-12-19 by the owner** from `infra/template.yaml`: stack `last-warm-mile` in `ap-south-1` (Mumbai).
-ApiUrl `https://is3qpiijr7.execute-api.ap-south-1.amazonaws.com`. The Cognito IDs are in the stack outputs (public values,
+ApiUrl `https://is3qpiijr7.execute-api.ap-south-1.amazonaws.com`. **AppUrl `https://main.d8owy1s2yakvw.amplifyapp.com`.** The Cognito IDs are in the stack outputs (public values,
 written to the owner's `frontend/.env.local`). The table below lists what the stack contains.
 
 | Logical ID | Type | Deployed? |
@@ -243,7 +243,7 @@ written to the owner's `frontend/.env.local`). The table below lists what the st
 | HttpApi | API Gateway HTTP API | no |
 | HealthFunction, CreateReportFunction, ListRequestsFunction, ClaimRequestFunction, DeliverRequestFunction, VolunteersFunction | Lambda | no |
 | UserPool (Retain), UserPoolClient, UserPoolDomain, VolunteersGroup, CoordinatorsGroup; HttpApi authorizer `CognitoJwt` | Cognito | no |
-| WebApp (`AWS::Amplify::App`, SPA rewrite) + WebAppBranch `main` (manual deploys) | Amplify Hosting | after next deploy |
+| WebApp (`AWS::Amplify::App`, SPA rewrite) + WebAppBranch `main` (manual deploys) | Amplify Hosting | **yes**: https://main.d8owy1s2yakvw.amplifyapp.com |
 | S3 (voice), EventBridge, SNS | — | not defined yet |
 
 IAM: each function has only the actions it needs (`dynamodb:PutItem` on Requests + `UpdateItem` on Usage + `bedrock-mantle:CreateInference` when `BedrockModelId` is set; `dynamodb:Query` on the status GSI; claim: `UpdateItem`/`GetItem` on Requests + `PutItem` on Claims; deliver: `UpdateItem`/`GetItem` on Requests + `UpdateItem` on Claims; volunteers: `GetItem`/`PutItem` on Volunteers).

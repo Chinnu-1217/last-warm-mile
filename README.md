@@ -19,7 +19,7 @@ Local dev has no Cognito: a **DEV** picker in the header simulates volunteers (d
 only thing that accepts it). For the full claim loop on real DynamoDB, see HANDOFF.md → Commands.
 
 ## Team access
-After `bash scripts/deploy.sh`, share the printed **AppUrl** (`https://main.<id>.amplifyapp.com`). Teammates need no AWS
+**Live app: https://main.d8owy1s2yakvw.amplifyapp.com** (after `bash scripts/deploy.sh`, the printed **AppUrl**). Teammates need no AWS
 account to use it. How to verify them, give coordinators limited console access, or add developers:
 [docs/TEAM_ACCESS.md](docs/TEAM_ACCESS.md).
 
