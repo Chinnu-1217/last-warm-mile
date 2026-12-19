@@ -192,6 +192,23 @@ export class DynamoRequestRepository implements RequestRepository {
     }
   }
 
+  async deleteSimulated(id: string): Promise<boolean> {
+    try {
+      await this.doc.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            { Delete: { TableName: this.tableName, Key: { id }, ConditionExpression: 'is_simulated = :t', ExpressionAttributeValues: { ':t': true } } },
+            { Delete: { TableName: this.requireClaimsTable(), Key: { request_id: id } } },
+          ],
+        }),
+      );
+      return true;
+    } catch (err) {
+      if (err instanceof TransactionCanceledException) return false;
+      throw err;
+    }
+  }
+
   async close(id: string, actorId: string, reason: CloseReason, note: string | undefined, at: string): Promise<AssistanceRequest> {
     try {
       const out = await this.doc.send(

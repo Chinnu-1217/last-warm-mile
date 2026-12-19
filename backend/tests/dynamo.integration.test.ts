@@ -136,6 +136,17 @@ describe.skipIf(!endpoint)('DynamoRequestRepository (DynamoDB Local)', () => {
     expect(await repo.markAlerted('al1', 'stale_claim_alerted_at', 'CLAIMED', 'T3')).toBe(false); // wrong status
     expect(await repo.markAlerted('ghost', 'escalated_at', 'OPEN', 'T3')).toBe(false);
   });
+  it('deleteSimulated: only is_simulated rows (with their claim), never real ones', async () => {
+    await repo.create({ ...req('sim1', 'OPEN', '2026-12-18T17:00:00Z'), is_simulated: true });
+    await repo.create(req('real1', 'OPEN', '2026-12-18T17:00:00Z'));
+    await repo.claim('sim1', 'v', 't');
+    expect(await repo.deleteSimulated('real1')).toBe(false);
+    expect(await repo.get('real1')).not.toBeNull();
+    expect(await repo.deleteSimulated('sim1')).toBe(true);
+    expect(await repo.get('sim1')).toBeNull();
+    await repo.create({ ...req('sim1', 'OPEN', '2026-12-18T17:05:00Z'), is_simulated: true });
+    await repo.claim('sim1', 'v2', 't2'); // claim row was deleted with it
+  });
 });
 
 describe.skipIf(!endpoint)('DynamoDailyBudget (DynamoDB Local)', () => {

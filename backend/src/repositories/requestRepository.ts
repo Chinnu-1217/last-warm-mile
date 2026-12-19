@@ -46,6 +46,11 @@ export interface RequestRepository {
   markAlerted(id: string, field: AlertField, status: 'OPEN' | 'CLAIMED', at: string): Promise<boolean>;
   /** Undoes markAlerted (only if it still holds `at`), so a failed send is retried by the next check. */
   clearAlerted(id: string, field: AlertField, at: string): Promise<void>;
+  /**
+   * Demo cleanup: deletes a request (and its claim) ONLY if `is_simulated = true`. Returns false otherwise,
+   * so seed cleanup can never remove a real report.
+   */
+  deleteSimulated(id: string): Promise<boolean>;
   /** Atomically OPEN → CLOSED (coordinators only; enforced by the handler). Throws NotFoundError or ConflictError. */
   close(id: string, actorId: string, reason: CloseReason, note: string | undefined, at: string): Promise<AssistanceRequest>;
 }

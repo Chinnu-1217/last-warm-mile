@@ -86,3 +86,17 @@ describe('duplicate merge (D-039)', () => {
     expect(findDuplicate([], { lat: 1, lon: 1, need: 'blanket' }, new Date())).toBeNull();
   });
 });
+
+describe('deleteSimulated (demo cleanup guard)', () => {
+  it('deletes simulated requests and their claims, never real ones', async () => {
+    const repo = new MemoryRequestRepository();
+    const base = { lat: 1, lon: 1, location_source: 'device' as const, people: 1, need: 'blanket' as const, place_text: null, status: 'OPEN' as const, reports_count: 1, score: 0, reason: '', score_breakdown: { temp_weight: 0, people_weight: 0, wait_weight: 0, confidence_bonus: 0 }, temp_c: null, urgency_words: [], source_texts: [], extraction_method: 'rules' as const, created_at: 'x', updated_at: 'x' };
+    await repo.create({ ...base, id: 'sim', is_simulated: true });
+    await repo.create({ ...base, id: 'real', is_simulated: false });
+    await repo.claim('sim', 'v', 'x');
+    expect(await repo.deleteSimulated('real')).toBe(false);
+    expect(await repo.deleteSimulated('sim')).toBe(true);
+    expect(await repo.get('real')).not.toBeNull();
+    expect(repo.claims.has('sim')).toBe(false);
+  });
+});

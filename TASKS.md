@@ -83,7 +83,7 @@ EventBridge re-ranking.
 - [ ] (Owner) after redeploy: `bash scripts/subscribe-alerts.sh <coordinator email>` and click the confirmation link
 
 ## Phase 7: Testing and deployment
-- [ ] 40 simulated sample reports (`is_simulated=true`) seed script
+- [x] 7.1 Demo data (2026-12-19, D-041): `backend/scripts/seed-demo.ts` (40 simulated Varanasi reports through the real ingest path → 35 requests, 5 merged; 3 delivered + 2 claimed by simulated volunteers) and `scripts/seed-demo.sh` for the live stack (typed confirmation); `--remove` deletes only `is_simulated` rows (conditional delete)
 - [ ] End-to-end workflow tests (Playwright)
 - [ ] API validation / error handling review
 - [ ] Amplify Hosting deploy (SPA rewrite rule `/<*>` → `/index.html`)

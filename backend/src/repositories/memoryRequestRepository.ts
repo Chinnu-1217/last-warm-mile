@@ -103,6 +103,14 @@ export class MemoryRequestRepository implements RequestRepository {
     this.persist();
   }
 
+  async deleteSimulated(id: string): Promise<boolean> {
+    if (this.items.get(id)?.is_simulated !== true) return false;
+    this.items.delete(id);
+    this.claims.delete(id);
+    this.persist();
+    return true;
+  }
+
   async close(id: string, actorId: string, reason: CloseReason, note: string | undefined, at: string): Promise<AssistanceRequest> {
     const current = this.items.get(id) ?? null;
     if (!current || current.status !== 'OPEN') throw explainCloseFailure(id, current);

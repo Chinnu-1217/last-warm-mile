@@ -17,6 +17,8 @@ export interface ServiceDeps {
   geocode?: Geocoder;
   now?: () => Date;
   newId?: () => string;
+  /** Demo seeding only (backend/scripts/seed-demo.ts); never set by an API handler. Marks new requests simulated. */
+  simulated?: boolean;
 }
 
 /** Thrown when a report has no coordinates and its place text cannot be geocoded. Handlers map it to 422. */
@@ -118,7 +120,7 @@ export async function ingestReport(input: CreateReportInput, deps: ServiceDeps):
     urgency_words: extracted.urgency_words,
     source_texts: [input.text],
     extraction_method: extracted.method,
-    is_simulated: false,
+    is_simulated: deps.simulated === true,
     created_at: iso,
     updated_at: iso,
   };
