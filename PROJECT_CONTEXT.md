@@ -11,7 +11,7 @@ help first tonight**, then lets the nearest verified volunteer claim and deliver
 
 | Role | Auth | Does |
 |---|---|---|
-| Reporter | none | Submits a text (later: voice) report and a location |
+| Reporter | none | Submits a text or voice report and a location |
 | Volunteer | Cognito (Phase 3) | Sees ranked requests, claims one, marks it delivered |
 | Coordinator | Cognito group (Phase 3/5) | Sees map, volunteers and stock |
 
@@ -42,7 +42,7 @@ help first tonight**, then lets the nearest verified volunteer claim and deliver
         +--> DynamoDB
                   ^
    EventBridge (every 10 min) → Lambda re-rank + escalate → SNS (Phase 6)
-   S3 voice notes → Transcribe hi-IN / en-IN (Phase 4)
+   S3 voice notes → Transcribe hi-IN / en-IN (Phase 4, deleted after)
    Cognito user pool: volunteers + coordinators (Phase 3)
 ```
 
@@ -190,7 +190,9 @@ waiting time is always current (see DECISIONS D-007). Frontend bands: ≥50 crit
 | POST | /requests/{id}/deliver | the claimer | ✅ | Body `{note?: ≤300}` optional. 200 `{request}` · 401 · 403 other volunteer · 404 · 409 not CLAIMED |
 | GET | /volunteers/me | JWT (authorizer) | ✅ | `{sub, groups, verified, coordinator, profile \| null}` |
 | PUT | /volunteers/me | JWT (authorizer) | ✅ | Body `{name (2–60), active? = true}` → same shape; own profile only |
-| POST | /uploads/voice | none | ⏳ P4 | Pre-signed S3 URL |
+| POST | /voice/upload | none (throttled) | ✅ P4 | Body `{type: audio/webm\|audio/ogg\|audio/mp4}` → `{id, url, fields}`: presigned S3 POST, 1 KB–1 MB, 2 min |
+| POST | /voice/transcribe | none (throttled, daily cap) | ✅ P4 | `{id}` → 202; 429 when the daily limit is reached; 503 if voice not configured |
+| GET | /voice/transcribe/{id} | none | ✅ P4 | `{status: IN_PROGRESS\|COMPLETED\|FAILED, text?}`; audio + job deleted when finished |
 | GET | /stock | verified volunteer / coordinator | ✅ P5.3 | Stock by collection point |
 | PUT | /stock | coordinator | ✅ P5.3 | Set a count (`expected_version`) |
 | POST | /stock/adjust | verified (volunteers: take 1–50) | ✅ P5.3 | Atomic +/− |
@@ -248,7 +250,8 @@ written to the owner's `frontend/.env.local`). The table below lists what the st
 | HealthFunction, CreateReportFunction, ListRequestsFunction, ClaimRequestFunction, DeliverRequestFunction, VolunteersFunction | Lambda | no |
 | UserPool (Retain), UserPoolClient, UserPoolDomain, VolunteersGroup, CoordinatorsGroup; HttpApi authorizer `CognitoJwt` | Cognito | no |
 | WebApp (`AWS::Amplify::App`, SPA rewrite) + WebAppBranch `main` (manual deploys) | Amplify Hosting | **yes**: https://main.d8owy1s2yakvw.amplifyapp.com |
-| S3 (voice), EventBridge, SNS | — | not defined yet |
+| VoiceBucket (private, SSE-S3, TLS-only, 1-day lifecycle) + VoiceFunction (S3 voice/*, Transcribe, Usage counter) | S3, Lambda, Transcribe | no (D-043) |
+| AlertTopic + ScheduledCheckFunction (EventBridge Scheduler, 10 min) | SNS, EventBridge | no (D-040) |
 
 IAM: each function has only the actions it needs (`dynamodb:PutItem` on Requests + `UpdateItem` on Usage + `bedrock-mantle:CreateInference` when `BedrockModelId` is set; `dynamodb:Query` on the status GSI; claim: `UpdateItem`/`GetItem` on Requests + `PutItem` on Claims; deliver: `UpdateItem`/`GetItem` on Requests + `UpdateItem` on Claims; volunteers: `GetItem`/`PutItem` on Volunteers).
 
