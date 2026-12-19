@@ -1,5 +1,5 @@
 import { authHeaders, isSignedIn } from './identity';
-import type { CreatedReport, RankedRequest, RequestStatus } from './types';
+import type { CloseReason, CreatedReport, RankedRequest, RequestStatus } from './types';
 
 const BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') || '/api';
 
@@ -63,4 +63,33 @@ export function claimRequest(id: string): Promise<{ request: RankedRequest }> {
 
 export function deliverRequest(id: string, note?: string): Promise<{ request: RankedRequest }> {
   return request(`/requests/${encodeURIComponent(id)}/deliver`, { method: 'POST', body: JSON.stringify(note ? { note } : {}) });
+}
+
+/** CLAIMED → OPEN. The claimer, or a coordinator. */
+export function releaseRequest(id: string): Promise<{ request: RankedRequest }> {
+  return request(`/requests/${encodeURIComponent(id)}/release`, { method: 'POST' });
+}
+
+/** OPEN → CLOSED. Coordinators only. */
+export function closeRequest(id: string, reason: CloseReason, note?: string): Promise<{ request: RankedRequest }> {
+  return request(`/requests/${encodeURIComponent(id)}/close`, { method: 'POST', body: JSON.stringify(note ? { reason, note } : { reason }) });
+}
+
+export interface DirectoryVolunteer {
+  sub: string;
+  email?: string;
+  name: string | null;
+  status: string;
+  enabled: boolean;
+  verified: boolean;
+  coordinator: boolean;
+  created_at?: string;
+}
+
+export function listVolunteers(): Promise<{ volunteers: DirectoryVolunteer[] }> {
+  return request('/coordinator/volunteers');
+}
+
+export function setVolunteerVerified(sub: string, verified: boolean): Promise<{ volunteer: DirectoryVolunteer }> {
+  return request(`/coordinator/volunteers/${encodeURIComponent(sub)}/${verified ? 'verify' : 'unverify'}`, { method: 'POST' });
 }

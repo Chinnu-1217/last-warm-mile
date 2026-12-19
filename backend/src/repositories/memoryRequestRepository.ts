@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { ConflictError, NotFoundError } from '../domain/errors.js';
-import type { AssistanceRequest, Claim, RequestStatus } from '../domain/types.js';
-import { explainDeliverFailure } from './deliverRules.js';
+import type { AssistanceRequest, Claim, CloseReason, RequestStatus } from '../domain/types.js';
+import { explainCloseFailure, explainDeliverFailure, explainReleaseFailure } from './deliverRules.js';
 import type { RequestRepository } from './requestRepository.js';
 
 /**
@@ -59,6 +59,28 @@ export class MemoryRequestRepository implements RequestRepository {
     this.items.set(id, updated);
     const claim = this.claims.get(id);
     if (claim) this.claims.set(id, { ...claim, delivered_at: at, ...(note ? { note } : {}) });
+    this.persist();
+    return structuredClone(updated);
+  }
+
+  async release(id: string, actorId: string, asCoordinator: boolean, at: string): Promise<AssistanceRequest> {
+    const current = this.items.get(id) ?? null;
+    if (!current || current.status !== 'CLAIMED' || (!asCoordinator && current.claimed_by !== actorId)) {
+      throw explainReleaseFailure(id, actorId, asCoordinator, current);
+    }
+    const { claimed_by: _by, claimed_at: _at, ...rest } = current;
+    const updated: AssistanceRequest = { ...rest, status: 'OPEN', updated_at: at, released_at: at, released_by: actorId };
+    this.items.set(id, updated);
+    this.claims.delete(id);
+    this.persist();
+    return structuredClone(updated);
+  }
+
+  async close(id: string, actorId: string, reason: CloseReason, note: string | undefined, at: string): Promise<AssistanceRequest> {
+    const current = this.items.get(id) ?? null;
+    if (!current || current.status !== 'OPEN') throw explainCloseFailure(id, current);
+    const updated: AssistanceRequest = { ...current, status: 'CLOSED', closed_by: actorId, closed_at: at, closed_reason: reason, updated_at: at, ...(note ? { closed_note: note } : {}) };
+    this.items.set(id, updated);
     this.persist();
     return structuredClone(updated);
   }

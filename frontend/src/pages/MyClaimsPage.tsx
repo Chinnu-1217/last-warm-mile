@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import RequestCard from '../components/RequestCard';
 import { ErrorBox, Spinner } from '../components/StatusMessage';
-import { ApiError, deliverRequest, listRequests } from '../lib/api';
+import { ApiError, deliverRequest, listRequests, releaseRequest } from '../lib/api';
 import { timeAgo } from '../lib/format';
 import { useIdentity } from '../lib/identity';
 import type { RankedRequest } from '../lib/types';
@@ -24,6 +24,19 @@ function DeliverControls({ request, onDone }: { request: RankedRequest; onDone: 
     }
   }
 
+  async function release() {
+    if (!window.confirm('Give this request back so another volunteer can take it?')) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await releaseRequest(request.id);
+      onDone();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not release the request');
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="deliver">
       <input
@@ -35,6 +48,9 @@ function DeliverControls({ request, onDone }: { request: RankedRequest; onDone: 
       />
       <button className="btn btn-primary" onClick={() => void submit()} disabled={busy}>
         {busy ? 'Saving…' : '✓ Mark delivered'}
+      </button>
+      <button className="btn" onClick={() => void release()} disabled={busy} title="Can't go? Put it back in the open list">
+        ↩ Release
       </button>
       {error ? <p className="field-error">{error}</p> : null}
     </div>

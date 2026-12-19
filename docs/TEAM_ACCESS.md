@@ -12,7 +12,11 @@ There are three kinds of access. Most teammates only need the first.
 ## 2. Verify teammates as volunteers or coordinators (the project owner, or a coordinator with console access)
 AWS console → region **Asia Pacific (Mumbai)** → **Cognito** → **User pools** → **last-warm-mile** → **Users** →
 the teammate's email → **Add user to group** → `volunteers` (can claim/deliver, sees exact locations) or `coordinators`.
-The teammate then **signs out and in again**. (An in-app coordinator screen is planned for Phase 5.)
+The teammate then **signs out and in again**.
+
+**Easier, once you have one coordinator:** the `coordinators` group is set only in the console (above), but after that,
+any coordinator can verify or unverify volunteers in the app: **Coordinator** tab → **Volunteers** → **Verify** (D-035).
+The person's app picks up the change at their next sign-in, or within about an hour.
 
 Cognito's built-in email sender allows about **50 emails/day** (sign-up codes, resets). Fine for a team; switch to SES
 before a large public volunteer drive.

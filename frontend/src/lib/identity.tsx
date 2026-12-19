@@ -15,6 +15,7 @@ export const DEV_IDENTITIES: Identity[] = [
   { sub: 'vol-asha', label: 'Asha (verified volunteer)', groups: ['volunteers'], source: 'dev' },
   { sub: 'vol-ravi', label: 'Ravi (verified volunteer)', groups: ['volunteers'], source: 'dev' },
   { sub: 'new-user', label: 'New user (not verified)', groups: [], source: 'dev' },
+  { sub: 'coord-meera', label: 'Meera (coordinator)', groups: ['coordinators'], source: 'dev' },
 ];
 
 export const DEV_AUTH_ENABLED = import.meta.env.DEV;

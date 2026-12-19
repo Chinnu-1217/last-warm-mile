@@ -49,3 +49,8 @@ export function requireCaller(event: HttpEvent): Caller {
 export function isVerifiedVolunteer(caller: Caller): boolean {
   return caller.groups.includes(GROUPS.volunteers) || caller.groups.includes(GROUPS.coordinators);
 }
+
+/** Coordinator = member of the Cognito group `coordinators` (added only in the AWS console, never via the API). */
+export function isCoordinator(caller: Caller): boolean {
+  return caller.groups.includes(GROUPS.coordinators);
+}

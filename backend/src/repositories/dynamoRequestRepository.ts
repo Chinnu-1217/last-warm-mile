@@ -1,8 +1,8 @@
-import { DynamoDBClient, TransactionCanceledException } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
+import { ConditionalCheckFailedException, DynamoDBClient, TransactionCanceledException } from '@aws-sdk/client-dynamodb';
+import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { ConflictError, NotFoundError } from '../domain/errors.js';
-import { explainDeliverFailure } from './deliverRules.js';
-import type { AssistanceRequest, RequestStatus } from '../domain/types.js';
+import { explainCloseFailure, explainDeliverFailure, explainReleaseFailure } from './deliverRules.js';
+import type { AssistanceRequest, CloseReason, RequestStatus } from '../domain/types.js';
 import type { RequestRepository } from './requestRepository.js';
 
 /** GSI name; must match infra/template.yaml. */
@@ -102,6 +102,55 @@ export class DynamoRequestRepository implements RequestRepository {
       throw explainDeliverFailure(id, volunteerId, await this.get(id));
     }
     return (await this.get(id))!;
+  }
+
+  async release(id: string, actorId: string, asCoordinator: boolean, at: string): Promise<AssistanceRequest> {
+    // A volunteer may only release their own claim; a coordinator may release any claim.
+    const own = asCoordinator ? '' : ' AND claimed_by = :v';
+    try {
+      await this.doc.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              Update: {
+                TableName: this.tableName,
+                Key: { id },
+                UpdateExpression: 'SET #s = :open, updated_at = :at, released_at = :at, released_by = :v REMOVE claimed_by, claimed_at',
+                ConditionExpression: `attribute_exists(id) AND #s = :claimed${own}`,
+                ExpressionAttributeNames: { '#s': 'status' },
+                ExpressionAttributeValues: { ':open': 'OPEN', ':claimed': 'CLAIMED', ':v': actorId, ':at': at },
+              },
+            },
+            // Removing the claim row lets the request be claimed again (claim() requires it to be absent).
+            { Delete: { TableName: this.requireClaimsTable(), Key: { request_id: id } } },
+          ],
+        }),
+      );
+    } catch (err) {
+      if (!(err instanceof TransactionCanceledException)) throw err;
+      throw explainReleaseFailure(id, actorId, asCoordinator, await this.get(id));
+    }
+    return (await this.get(id))!;
+  }
+
+  async close(id: string, actorId: string, reason: CloseReason, note: string | undefined, at: string): Promise<AssistanceRequest> {
+    try {
+      const out = await this.doc.send(
+        new UpdateCommand({
+          TableName: this.tableName,
+          Key: { id },
+          UpdateExpression: `SET #s = :closed, closed_by = :v, closed_at = :at, closed_reason = :r, updated_at = :at${note ? ', closed_note = :n' : ''}`,
+          ConditionExpression: 'attribute_exists(id) AND #s = :open',
+          ExpressionAttributeNames: { '#s': 'status' },
+          ExpressionAttributeValues: { ':closed': 'CLOSED', ':open': 'OPEN', ':v': actorId, ':at': at, ':r': reason, ...(note ? { ':n': note } : {}) },
+          ReturnValues: 'ALL_NEW',
+        }),
+      );
+      return out.Attributes as AssistanceRequest;
+    } catch (err) {
+      if (!(err instanceof ConditionalCheckFailedException)) throw err;
+      throw explainCloseFailure(id, await this.get(id));
+    }
   }
 
   async create(request: AssistanceRequest): Promise<void> {

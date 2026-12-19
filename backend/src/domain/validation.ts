@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { REQUEST_STATUSES } from './types.js';
+import { CLOSE_REASONS, REQUEST_STATUSES } from './types.js';
 
 export const MAX_REPORT_LENGTH = 1000;
 
@@ -42,3 +42,11 @@ export type ListRequestsQuery = z.infer<typeof listRequestsQuerySchema>;
 export function formatZodError(error: z.ZodError): string[] {
   return error.issues.map((i) => (i.path.length ? `${i.path.join('.')}: ${i.message}` : i.message));
 }
+
+/** POST /requests/{id}/close (coordinators). */
+export const closeSchema = z
+  .object({
+    reason: z.enum(CLOSE_REASONS),
+    note: z.string().trim().max(200).optional(),
+  })
+  .strict();

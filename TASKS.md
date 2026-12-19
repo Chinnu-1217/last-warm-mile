@@ -72,10 +72,9 @@ EventBridge re-ranking.
 - [ ] Delete audio object after transcription
 
 ## Phase 5: Maps and coordinator dashboard
-- [ ] Leaflet + OSM tiles; pin picker on Report page
-- [ ] Colour-coded request markers (bands from `frontend/src/lib/format.ts`)
-- [ ] Coordinator dashboard: requests by status, volunteers, verify volunteer
-- [ ] Stock management (`GET/PUT /stock`)
+- [x] 5.1 Coordinator tools (2026-12-19): in-app verify/unverify (Cognito `volunteers` group, D-035); release a claim (claimer or coordinator); close OPEN requests with a reason (new status `CLOSED`, D-036); "Release" on My claims; dashboard lists claimed + open requests
+- [ ] 5.2 Leaflet + OSM tiles; colour-coded request markers (bands from `frontend/src/lib/format.ts`); pin picker on Report page
+- [ ] 5.3 Stock management (`GET/PUT /stock`) panel on the dashboard
 
 ## Phase 6: Advanced
 - [ ] Duplicate detection: OPEN request within ~150 m and 2 h → merge (reports_count+1, append source_text), conditional update
@@ -104,7 +103,7 @@ EventBridge re-ranking.
 - [x] Geocode smoke failure: rule extractor missed "ke bahar" etc. → more Hindi postpositions added (redeploy needed)
 - [x] Redeploy + smoke (2026-12-19): **14/15 PASS**, Nominatim live-verified (`place=varanasi junction station`)
 - [ ] Test sign-up → add to `volunteers` group → claim with a real Cognito user
-- [ ] Remove the 4 "TEST REPORT, please ignore" requests before real use (coordinator tool in Phase 5, or the DynamoDB console)
+- [ ] Remove the 4 "TEST REPORT, please ignore" requests: after the 5.1 redeploy, Coordinator tab → Close request → "Test report"
 - [x] Record outputs + smoke results in PROJECT_CONTEXT §9 / DEVELOPMENT_STATUS
 - [x] Amplify hosting in the SAM stack + `scripts/deploy-frontend.sh` (manual zip deploy, no GitHub link); Cognito URLs + CORS wired automatically (D-034)
 - [x] Redeployed 2026-12-19: web app live at https://main.d8owy1s2yakvw.amplifyapp.com; smoke with `--app` all PASS (app loads, SPA rewrite, CORS allows only the app origin)

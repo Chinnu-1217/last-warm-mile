@@ -1,5 +1,7 @@
 // Mirrors backend/src/domain/types.ts (API response shapes). Keep in sync.
-export type RequestStatus = 'OPEN' | 'CLAIMED' | 'DELIVERED';
+export type RequestStatus = 'OPEN' | 'CLAIMED' | 'DELIVERED' | 'CLOSED';
+export const CLOSE_REASONS = ['test', 'duplicate', 'invalid', 'resolved', 'other'] as const;
+export type CloseReason = (typeof CLOSE_REASONS)[number];
 export type NeedType = 'blanket' | 'food' | 'medicine' | 'shelter' | 'clothing' | 'other';
 
 export interface ScoreBreakdown {
@@ -48,6 +50,12 @@ export interface RankedRequest {
   claimed_by?: string;
   claimed_at?: string;
   delivered_at?: string;
+  closed_by?: string;
+  closed_at?: string;
+  closed_reason?: CloseReason;
+  closed_note?: string;
+  released_at?: string;
+  released_by?: string;
   delivery_note?: string;
   distance_km: number | null;
   location_precision: 'exact' | 'approximate';

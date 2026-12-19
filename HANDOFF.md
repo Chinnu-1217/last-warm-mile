@@ -138,7 +138,9 @@ cd infra && sam deploy --guided   # samconfig.toml sets BedrockModelId=anthropic
 - Claimed/delivered cards show the score stored at report time (not rescored); intentional.
 
 ## Last completed task
-Phase 3.2: Cognito user pool/app client/domain/groups + `CognitoJwt` authorizer in SAM; `GET /volunteer/requests` (authorized, exact) vs public `GET /requests` (coarse) (D-029); `GET/PUT /volunteers/me`; frontend managed-login + PKCE sign-in without a library (D-030), Profile page. All checks green; both browser E2E scripts pass.
+**Phase 5.1 coordinator tools (2026-12-19)**: in-app volunteer verification (D-035), release/close with status `CLOSED` (D-036), dashboard UI, tests + E2E. Not yet redeployed. **Next: 5.2 Leaflet map** (markers by band on the Volunteer + Coordinator pages, pin picker on Report; tiles from tile.openstreetmap.org with attribution; anonymous users see coarse pins only), then 5.3 stock panel.
+
+Earlier: Phase 3.2: Cognito user pool/app client/domain/groups + `CognitoJwt` authorizer in SAM; `GET /volunteer/requests` (authorized, exact) vs public `GET /requests` (coarse) (D-029); `GET/PUT /volunteers/me`; frontend managed-login + PKCE sign-in without a library (D-030), Profile page. All checks green; both browser E2E scripts pass.
 
 ## Live status (2026-12-19)
 Deployed by the owner: stack `last-warm-mile` (ap-south-1), API `https://is3qpiijr7.execute-api.ap-south-1.amazonaws.com`. Live smoke **14/15** after redeploy (Nominatim and Open-Meteo live-verified). Bedrock is blocked at the AWS account level ("Operation not allowed"); a Support case is pending, and nothing needs redeploying when it's lifted. **Web app live: https://main.d8owy1s2yakvw.amplifyapp.com** (Amplify, D-034; all smoke checks pass). Team guide: `docs/TEAM_ACCESS.md`. Then: sign-up → `volunteers` group → claim test; remove the 4 TEST reports.

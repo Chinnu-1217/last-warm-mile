@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { distanceKm, coarsen } from '../domain/geo.js';
 import { computeScore, hoursBetween } from '../domain/scoring.js';
-import type { AssistanceRequest, ExtractedReport, RequestStatus } from '../domain/types.js';
+import type { AssistanceRequest, CloseReason, ExtractedReport, RequestStatus } from '../domain/types.js';
 import type { CreateReportInput } from '../domain/validation.js';
 import type { RequestRepository } from '../repositories/requestRepository.js';
 import type { Geocoder } from './geocoder.js';
@@ -114,6 +114,9 @@ export async function listRankedRequests(opts: ListOptions, deps: Pick<ServiceDe
         lon: coarsen(r.lon),
         source_texts: [],
         claimed_by: undefined,
+        released_by: undefined,
+        closed_by: undefined,
+        closed_note: undefined,
         distance_km: distance,
         location_precision: 'approximate' as const,
       };
@@ -135,4 +138,22 @@ export async function deliverRequest(
 ): Promise<AssistanceRequest> {
   const at = (deps.now ?? (() => new Date()))().toISOString();
   return deps.repo.deliver(id, volunteerId, at, note || undefined);
+}
+
+/** CLAIMED → OPEN: the claimer gives it back, or a coordinator frees a stuck claim. */
+export async function releaseRequest(id: string, actorId: string, asCoordinator: boolean, deps: Pick<ServiceDeps, 'repo' | 'now'>): Promise<AssistanceRequest> {
+  const at = (deps.now ?? (() => new Date()))().toISOString();
+  return deps.repo.release(id, actorId, asCoordinator, at);
+}
+
+/** OPEN → CLOSED by a coordinator (test, duplicate, invalid, resolved elsewhere...). */
+export async function closeRequest(
+  id: string,
+  actorId: string,
+  reason: CloseReason,
+  note: string | undefined,
+  deps: Pick<ServiceDeps, 'repo' | 'now'>,
+): Promise<AssistanceRequest> {
+  const at = (deps.now ?? (() => new Date()))().toISOString();
+  return deps.repo.close(id, actorId, reason, note || undefined, at);
 }

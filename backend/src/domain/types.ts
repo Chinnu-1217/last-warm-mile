@@ -3,7 +3,8 @@
  * Field names follow the data model in PROJECT_CONTEXT.md (snake_case = stored attribute names).
  */
 
-export const REQUEST_STATUSES = ['OPEN', 'CLAIMED', 'DELIVERED'] as const;
+/** CLOSED = removed by a coordinator (test, duplicate, invalid...) without a delivery. */
+export const REQUEST_STATUSES = ['OPEN', 'CLAIMED', 'DELIVERED', 'CLOSED'] as const;
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 
 export const NEED_TYPES = ['blanket', 'food', 'medicine', 'shelter', 'clothing', 'other'] as const;
@@ -50,7 +51,17 @@ export interface AssistanceRequest {
   delivered_at?: string;
   /** Optional note from the volunteer at delivery (≤ 300 chars, no names/photos). */
   delivery_note?: string;
+  closed_by?: string;
+  closed_at?: string;
+  closed_reason?: CloseReason;
+  closed_note?: string;
+  /** Last time a claim was released back to OPEN (claimer gave up, or a coordinator freed it). */
+  released_at?: string;
+  released_by?: string;
 }
+
+export const CLOSE_REASONS = ['test', 'duplicate', 'invalid', 'resolved', 'other'] as const;
+export type CloseReason = (typeof CLOSE_REASONS)[number];
 
 /** One row per claimed request (Claims table, PK request_id). */
 export interface Claim {

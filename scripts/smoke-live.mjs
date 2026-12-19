@@ -36,7 +36,7 @@ const twoDp = (v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6;
 const coarse = (list.json.requests ?? []).every((r) => twoDp(r.lat) && twoDp(r.lon) && (r.source_texts ?? []).length === 0);
 check('public list is coarse (2 dp, no report text)', coarse);
 
-for (const [m, p] of [['GET', '/volunteer/requests'], ['GET', '/volunteers/me'], ['POST', '/requests/x/claim'], ['POST', '/requests/x/deliver']]) {
+for (const [m, p] of [['GET', '/volunteer/requests'], ['GET', '/volunteers/me'], ['POST', '/requests/x/claim'], ['POST', '/requests/x/deliver'], ['POST', '/requests/x/release'], ['POST', '/requests/x/close'], ['GET', '/coordinator/volunteers'], ['POST', '/coordinator/volunteers/x/verify']]) {
   const r = await call(m, p);
   check(`${m} ${p} without token → 401 (JWT authorizer)`, r.status === 401, `got ${r.status}`);
 }

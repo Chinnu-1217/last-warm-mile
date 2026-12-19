@@ -90,6 +90,27 @@ describe.skipIf(!endpoint)('DynamoRequestRepository (DynamoDB Local)', () => {
     await expect(repo.deliver('missing', 'vol-1', '2026-12-18T16:31:00Z')).rejects.toBeInstanceOf(NotFoundError);
     expect((await repo.listByStatus('DELIVERED', 10)).map((r) => r.id)).toContain('d1');
   });
+  it('release: claimer or coordinator only, deletes the claim so it can be claimed again', async () => {
+    await repo.create(req('r1', 'OPEN', '2026-12-18T13:00:00Z'));
+    await repo.claim('r1', 'vol-1', '2026-12-18T13:01:00Z');
+    await expect(repo.release('r1', 'vol-2', false, 't')).rejects.toBeInstanceOf(ForbiddenError);
+    const released = await repo.release('r1', 'vol-1', false, '2026-12-18T13:02:00Z');
+    expect(released).toMatchObject({ status: 'OPEN', released_by: 'vol-1' });
+    expect(released.claimed_by).toBeUndefined();
+    await expect(repo.release('r1', 'vol-1', false, 't')).rejects.toBeInstanceOf(ConflictError);
+    await repo.claim('r1', 'vol-2', '2026-12-18T13:03:00Z'); // the claim row was deleted
+    expect((await repo.release('r1', 'coord-1', true, '2026-12-18T13:04:00Z')).status).toBe('OPEN');
+    await expect(repo.release('ghost', 'coord-1', true, 't')).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('close: OPEN only, records who and why', async () => {
+    await repo.create(req('c1', 'OPEN', '2026-12-18T14:00:00Z'));
+    const closed = await repo.close('c1', 'coord-1', 'test', 'smoke', '2026-12-18T14:01:00Z');
+    expect(closed).toMatchObject({ status: 'CLOSED', closed_by: 'coord-1', closed_reason: 'test', closed_note: 'smoke' });
+    expect((await repo.listByStatus('CLOSED', 10)).map((r) => r.id)).toContain('c1');
+    await expect(repo.close('c1', 'coord-1', 'test', undefined, 't')).rejects.toBeInstanceOf(ConflictError);
+    await expect(repo.close('ghost', 'coord-1', 'test', undefined, 't')).rejects.toBeInstanceOf(NotFoundError);
+  });
 });
 
 describe.skipIf(!endpoint)('DynamoDailyBudget (DynamoDB Local)', () => {

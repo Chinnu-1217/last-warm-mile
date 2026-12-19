@@ -1,6 +1,6 @@
 # DEVELOPMENT_STATUS
 
-_Last updated: 2026-12-18 · Phase 3 complete · pre-deploy audit done_
+_Last updated: 2026-12-19 · deployed · Phase 5.1 (coordinator tools) complete in code, not yet redeployed_
 
 ## Current phase
 **Phases 1–3: COMPLETE (code).** The MVP loop REPORT → EXTRACT → RANK → CLAIM → DELIVERED works end to end locally, and real Cognito sign-in + API Gateway JWT authorization are defined (not yet deployed). Next: **first deploy (needs the owner's go-ahead) and live verification**, then Phase 4/5.
@@ -16,7 +16,14 @@ _Last updated: 2026-12-18 · Phase 3 complete · pre-deploy audit done_
 - Frontend: Home, Report (text + device or manual location, example chips, extraction result), Volunteer ranked list (score breakdown bar, reason, tags, distance, auto-refresh), Coordinator placeholder, 404. Loading and error states throughout.
 
 ## In progress
-Nothing is half-finished.
+Nothing is half-finished. **Phase 5.1 done in code** (needs `bash scripts/deploy.sh` to go live); 5.2 map and 5.3 stock next.
+
+### Phase 5.1 (done 2026-12-19)
+- Status `CLOSED` + repository `release()` / `close()` (DynamoDB transaction / conditional update + memory), D-036.
+- `manageRequest` Lambda: `POST /requests/{id}/release` (claimer or coordinator), `POST /requests/{id}/close` (coordinators, reason enum).
+- `coordinatorVolunteers` Lambda + `UserDirectory` (Cognito impl, memory impl seeded with DEV identities): list accounts, verify/unverify (D-035).
+- Frontend: real Coordinator dashboard (volunteers with Verify/Unverify; claimed requests with Release; open requests with Close + reason), Release button on My claims, DEV identity "Meera (coordinator)".
+- Tests: `backend/tests/coordinator.test.ts` (10), 2 new DynamoDB Local tests, `scripts/e2e/coordinator-flow.cjs`; live smoke checks the 4 new routes return 401 without a token.
 
 ### Phase 3.2 (done)
 - SAM: Cognito user pool (email sign-in, self sign-up, Retain), public PKCE app client, managed-login domain, groups `volunteers`/`coordinators`; HTTP API `CognitoJwt` authorizer on claim, deliver, `/volunteers/me`, and the new `GET /volunteer/requests` (exact locations, D-029). `VolunteersFunction` with GetItem/PutItem on Volunteers only.
@@ -85,7 +92,15 @@ uncapped Bedrock spend on the public report route → daily cap, fails closed (D
 deploy-script stack guard (D-033). Audit test run: `npm run check` backend 71 passed | 8 skipped, frontend 14 passed;
 DynamoDB Local 79/79; cfn-lint clean; local SAM transform OK (38 resources); claim-flow + cognito-flow E2E PASS.
 
-## Last successful test results (2026-12-18, Phase 3.2)
+## Last successful test results (2026-12-19, Phase 5.1)
+```
+npm run check: backend 87 passed | 10 skipped; frontend 14 passed; 8 Lambda bundles; vite build OK
+DYNAMODB_ENDPOINT=http://localhost:8000 npx vitest run → 97/97 (incl. release/close transactions)
+cfn-lint infra/template.yaml → clean; local SAM transform → 51 resources, cfn-lint clean
+Browser E2E coordinator-flow.cjs → 10/10 PASS (verify, volunteer release, re-claim, coordinator release, close test report), 0 console errors
+Browser E2E claim-flow.cjs → PASS (regression), 0 console errors
+```
+## Earlier test results (2026-12-18, Phase 3.2)
 ```
 npm run check            (root: typecheck + tests + build)
   backend   Tests 69 passed | 5 skipped (74)   # integration tests skip without DYNAMODB_ENDPOINT
@@ -105,6 +120,7 @@ Playwright: /requests desktop + mobile, /report submit flow → OK, 0 console er
 ```
 
 ## Exact next steps
+0. (Owner) Redeploy for Phase 5.1: `git pull` then `bash scripts/deploy.sh`. Then Coordinator tab → close the 4 TEST reports.
 1. (User) Configure AWS credentials; enable Claude Opus 5.5 model access in Bedrock (ap-south-1); approve the first `sam deploy`.
 2. First deploy + live verification (HANDOFF.md "The exact next task").
 3. Then Phase 5 (map, coordinator dashboard incl. in-app volunteer verification and claim release) or Phase 4 (voice); owner chooses.
