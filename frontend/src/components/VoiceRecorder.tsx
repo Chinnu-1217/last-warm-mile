@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { ApiError, getTranscription, requestVoiceUpload, startTranscription, uploadVoice, type AudioType } from '../lib/api';
 import { pickAudioType } from '../lib/audio';
+import Icon from './Icon';
 
 export const MAX_SECONDS = 60;
 const POLL_MS = 2000;
@@ -22,6 +23,7 @@ export default function VoiceRecorder({ onTranscript }: { onTranscript: (text: s
   const recorder = useRef<MediaRecorder | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const cancelled = useRef(false);
+  const noteId = useId();
 
   useEffect(() => {
     cancelled.current = false; // reset on (re)mount: StrictMode mounts, unmounts and mounts again in dev
@@ -101,21 +103,35 @@ export default function VoiceRecorder({ onTranscript }: { onTranscript: (text: s
     if (recorder.current?.state === 'recording') recorder.current.stop();
   }
 
+  const busy = phase === 'uploading' || phase === 'transcribing';
   return (
-    <div className="voice">
-      {phase === 'recording' ? (
-        <button type="button" className="btn btn-primary voice-rec" onClick={stop} aria-live="polite">
-          ■ Stop ({MAX_SECONDS - seconds}s left)
-        </button>
-      ) : (
-        <button type="button" className="btn btn-ghost" onClick={() => void start()} disabled={phase === 'uploading' || phase === 'transcribing'}>
-          🎤 {phase === 'uploading' ? 'Uploading…' : phase === 'transcribing' ? 'Turning speech into text…' : 'Speak instead (Hindi or English)'}
-        </button>
-      )}
-      {error ? <p className="field-error">{error}</p> : null}
-      <p className="muted small">
-        Up to {MAX_SECONDS} s. The audio is deleted as soon as it is turned into text, and you can correct the text before
-        sending. Please don't say anyone's name.
+    <div className="voice" aria-busy={busy || undefined}>
+      <div className="voice-row">
+        {phase === 'recording' ? (
+          <button type="button" className="btn voice-rec" onClick={stop} aria-describedby={noteId}>
+            <Icon name="stop" /> Stop recording
+          </button>
+        ) : (
+          <button type="button" className="btn btn-ghost" onClick={() => void start()} disabled={busy} aria-describedby={noteId}>
+            <Icon name="mic" /> {phase === 'error' ? 'Speak instead: try again' : 'Speak instead'}
+          </button>
+        )}
+        <span className="voice-state" aria-live="polite">
+          {phase === 'recording' ? (
+            <><span className="rec-dot" aria-hidden /> Recording · {MAX_SECONDS - seconds}s left</>
+          ) : phase === 'uploading' ? (
+            <><span className="spinner" aria-hidden /> Uploading…</>
+          ) : phase === 'transcribing' ? (
+            <><span className="spinner" aria-hidden /> Turning speech into text…</>
+          ) : (
+            <span className="muted">Hindi or English, up to {MAX_SECONDS} seconds</span>
+          )}
+        </span>
+      </div>
+      {error ? <p className="field-error" role="alert"><Icon name="alert" /> {error}</p> : null}
+      <p className="muted small" id={noteId}>
+        The audio is deleted as soon as it is turned into text, and you can correct the text before sending. Please don’t say
+        anyone’s name.
       </p>
     </div>
   );
