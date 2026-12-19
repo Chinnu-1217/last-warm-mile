@@ -1,108 +1,403 @@
 # Last Warm Mile
 
-**Anyone in Varanasi can report a winter relief need without an account. Verified volunteers see a ranked, explainable queue, claim a request and confirm delivery.**
+### No one should be left in the cold.
 
-<!-- OWNER: before submitting, add the verified YouTube demo link here, and link the live app only if it runs this version. -->
+A serverless winter relief coordination platform that connects citizens, verified volunteers and coordinators to help essential supplies reach people who need them most.
 
-![The volunteer queue: ranked requests on the left, the Varanasi map on the right, with the priority breakdown open on the top card. Local development build, simulated data.](docs/images/volunteer-queue.png)
+**AWS Winter Hacks 2026 · Varanasi, India**
 
-<sub>Local development build with clearly labelled SIMULATED requests. Base-map tiles were not loaded in the capture environment.</sub>
+[Live Application](https://main.d8owy1s2yakvw.amplifyapp.com/) · [Report a Need](https://main.d8owy1s2yakvw.amplifyapp.com/report) · [Architecture](docs/architecture.md) · [Engineering Decisions](docs/DECISIONS.md) · [Testing](docs/TESTING.md)
 
-## One report, one response
+---
 
-A passerby types or says *“Assi Ghat par do logon ko kambal chahiye.”* (two people at Assi Ghat need blankets). The app turns it into a structured request: **blankets, 2 people, near Assi Ghat**, with tonight’s temperature and an explained priority. If someone already reported the same need at the same spot within two hours, the new report **merges** into that request, which raises its priority. An exact repeat is recognised and not counted twice.
+## The problem
 
-Volunteers see why each request ranks where it does:
+On a cold winter night, someone notices three people sleeping outside without blankets. They want to help, but who should they contact? How do volunteers know which request is most urgent? How does anyone know whether help actually arrived?
 
+When relief efforts depend on scattered messages and informal coordination, requests can be overlooked, supplies can be distributed inefficiently and multiple volunteers can respond to the same need.
+
+Last Warm Mile brings reporting, prioritisation, volunteer coordination and delivery confirmation into a single platform.
+
+We chose **Varanasi** as our pilot city to focus on a community we are familiar with and design around its local landmarks and relief needs.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["Report a need"] --> B["Assess urgency"]
+    B --> C["Claim request"]
+    C --> D["Collect supplies"]
+    D --> E["Confirm delivery"]
+
+    style A fill:#fff3e6,stroke:#c84b12,color:#71310f
+    style B fill:#fff3e6,stroke:#c84b12,color:#71310f
+    style C fill:#e5f3ed,stroke:#17634f,color:#123c35
+    style D fill:#e5f3ed,stroke:#17634f,color:#123c35
+    style E fill:#123c35,stroke:#123c35,color:#ffffff
 ```
-priority = max(0, 10 − °C) × 4  +  min(people, 6) × 3  +  hours waiting × 5  +  5 × extra independent reports
-```
 
-A verified volunteer claims a request. If two volunteers tap at the same moment, a DynamoDB conditional write lets exactly one win, and the other is told straight away. The volunteer records the supplies they collect from a collection point, then confirms delivery. Coordinators see what is stuck, verify new volunteers, release stalled claims and keep stock counts honest.
+> *“Assi Ghat par do logon ko kambal chahiye.”*
+>
+> Two people at Assi Ghat need blankets.
 
-| Report (phone, no sign-in) | Coordinator dashboard |
+A passerby submits this report without creating an account. The system extracts the requirement, identifies the location, considers local weather conditions and calculates an urgency score.
+
+A verified volunteer discovers the request, claims it, collects supplies and confirms delivery. Coordinators oversee the process and intervene when requests remain unattended.
+
+## Product overview
+
+![Volunteer dashboard showing ranked requests, location filters and the Varanasi map](docs/images/volunteer-queue.png)
+
+*Volunteer dashboard with simulated requests. Map tiles were unavailable in this local capture.*
+
+| Citizen reporting | Coordinator dashboard |
 |---|---|
-| ![Report form on a phone: “What did you see?”, a Hinglish report typed in, a voice button and location choices.](docs/images/report-phone.png) | ![Coordinator dashboard: needs-attention box, open, claimed and needs-attention counts, and the Varanasi map.](docs/images/coordinator.png) |
+| ![Citizen reporting interface](docs/images/report-phone.png) | ![Coordinator dashboard](docs/images/coordinator.png) |
 
-## What is in the app
+### For citizens
 
-- **Anonymous reporting** in Hindi, English or Hinglish. You can type, or speak for up to 60 seconds (Amazon Transcribe). The audio is deleted after transcription and you edit the text before sending. A location is optional: use your current location, drop a pin on the map, or just name the place.
-- **Explainable ranking.** Every card shows the server’s reason (for example *“7°C now, 8 people, waiting 2.8 h”*). A “Why this priority?” panel shows the per-factor breakdown and says whether rules or Amazon Bedrock read the report.
-- **The Varanasi pilot.** The queue starts on Varanasi. “Within 5 km” and “Within 10 km” turn on once you share a location inside the city. If you open the app from elsewhere, you still see the Varanasi queue, and the map never zooms out to include your location.
-- **One list, one map.** Cards and markers come from the same filtered list. The map refits only when the set of requests changes, never on the minute-by-minute refresh. On phones it’s a List / Map toggle.
-- **Privacy by role.** The public and unverified accounts see roughly 1 km areas and no report text. Exact locations and directions are shown only to verified volunteers and coordinators.
-- **Coordinator tools.** A needs-attention box (critical and unclaimed for 30+ minutes, or claimed for 2+ hours), counts from the loaded lists, a review list for reports outside the pilot area, release and close (with a reason), volunteer verification, and collection-point stock with conflict-safe edits.
-- **Alerts.** Every 10 minutes a scheduled check emails coordinators through SNS, once per request.
+- Report a need without registration.
+- Type in Hindi, English or Hinglish.
+- Record a voice report in Hindi or English using Amazon Transcribe.
+- Review and correct the transcript before submitting.
+- Share a location, select a map pin or describe a nearby landmark.
 
-## Architecture
+### For volunteers
 
-![System design: React on Amplify, Cognito, API Gateway, Lambda, DynamoDB, S3 and Transcribe for voice, EventBridge Scheduler with SNS for alerts](docs/architecture.png)
+- Discover requests through an interactive map and ranked list.
+- Filter requests across Varanasi or within 5 km and 10 km.
+- Understand the factors behind each priority score.
+- Claim requests, access directions and record supply collection.
+- Confirm deliveries or release assignments when unable to complete them.
 
-React and Vite on AWS Amplify call an API Gateway HTTP API backed by AWS Lambda (TypeScript). DynamoDB stores requests, claims, volunteers and stock. Cognito hosted sign-in (PKCE) and its `volunteers` and `coordinators` groups control who can claim and who sees exact locations. Voice uses presigned uploads to a private S3 bucket and Amazon Transcribe. EventBridge Scheduler, Lambda and SNS send the alerts. Infrastructure is defined in AWS SAM ([infra/template.yaml](infra/template.yaml)).
+### For coordinators
 
-The detailed data flow, reliability choices and configuration limits are in [docs/architecture.md](docs/architecture.md).
+- Verify volunteers and manage access.
+- Identify urgent requests that remain unclaimed.
+- Monitor delayed deliveries and release stalled assignments.
+- Review duplicate, invalid and out-of-area reports.
+- Manage collection points and identify inventory shortages.
 
-## Run it locally
+---
 
-You need Node 20 or later and npm. Run these from the repository root:
+## Engineering highlights
+
+### 1. Explainable urgency prioritisation
+
+When volunteers and supplies are limited, deciding which request needs attention first becomes essential.
+
+Each open request receives a transparent priority score based on four factors.
+
+| Factor | Scoring rule |
+|---|---|
+| Temperature | 4 points per degree below 10°C |
+| Group size | 3 points per person, capped at 6 people |
+| Waiting time | 5 points per hour |
+| Additional matching reports | 5 points per additional report |
+
+```text
+Priority = Cold exposure + Group size + Waiting time + Additional reports
+```
+
+For example, a request involving four people at 6°C, waiting for three hours, with two additional matching reports receives the following score.
+
+| Cold exposure | Group size | Waiting time | Additional reports | Total |
+|:---:|:---:|:---:|:---:|:---:|
+| 16 | 12 | 15 | 10 | **53** |
+
+Volunteers can expand **Why this priority?** to inspect the calculation for each request.
+
+The scoring weights are initial pilot heuristics and can be refined through feedback from relief organisations.
+
+[View scoring implementation](backend/src/domain/scoring.ts)
+
+### 2. Duplicate report detection
+
+Multiple people may report the same group requiring assistance.
+
+The system checks for an existing open request with the same type of need within **150 metres** and a **two-hour window**.
+
+Matching reports are merged into the existing request. Exact repeats are recognised without increasing the priority again.
+
+[View request processing implementation](backend/src/services/requestService.ts)
+
+### 3. Concurrency-safe request claiming
+
+Two volunteers may attempt to claim the same request at nearly the same time.
+
+The backend uses a DynamoDB transaction with conditional writes to ensure that a request has only one active owner.
+
+```mermaid
+sequenceDiagram
+    participant A as Volunteer A
+    participant B as Volunteer B
+    participant API as Lambda API
+    participant DB as DynamoDB
+
+    A->>API: Claim request
+    B->>API: Claim same request
+    API->>DB: Transaction with OPEN condition
+    DB-->>API: Transaction succeeds
+    API-->>A: 200 Request claimed
+    API->>DB: Transaction with OPEN condition
+    DB-->>API: Condition fails
+    API-->>B: 409 Already claimed
+```
+
+The successful volunteer receives ownership. The other receives a conflict response and can select another request.
+
+[View DynamoDB implementation](backend/src/repositories/dynamoRequestRepository.ts)
+
+### 4. Inventory consistency
+
+Coordinators manage supplies across collection points. The platform compares available stock with estimated demand and highlights shortages.
+
+Conditional updates prevent a coordinator from accidentally overwriting a newer inventory count.
+
+[View inventory implementation](backend/src/repositories/stockRepository.ts)
+
+### 5. Operational monitoring
+
+The coordinator dashboard identifies requests that require intervention.
+
+- Critical requests remaining unclaimed for 30 minutes or more.
+- Claimed requests remaining incomplete for two hours or more.
+- Supply shortages across collection points.
+
+Coordinators can investigate these cases and release stalled claims so that another volunteer can respond.
+
+---
+
+## System architecture
+
+Last Warm Mile uses a serverless AWS architecture with a React frontend, TypeScript backend and infrastructure defined through AWS SAM.
+
+```mermaid
+flowchart TB
+
+    subgraph USERS["Users"]
+        direction LR
+        Citizen["Citizen"]
+        Volunteer["Volunteer"]
+        Coordinator["Coordinator"]
+    end
+
+    subgraph WEB["Application and authentication"]
+        App["React + Vite<br/>AWS Amplify Hosting"]
+        Auth["Amazon Cognito<br/>Authentication and user groups"]
+    end
+
+    subgraph API["Backend services"]
+        Gateway["Amazon API Gateway<br/>HTTP API"]
+        Lambda["AWS Lambda<br/>TypeScript business logic"]
+    end
+
+    subgraph DATA["Storage"]
+        DB[("Amazon DynamoDB<br/>Requests, claims, volunteers and stock")]
+        S3[("Amazon S3<br/>Private voice recordings")]
+    end
+
+    subgraph SERVICES["Processing and external services"]
+        Speech["Amazon Transcribe<br/>Speech to text"]
+        Weather["Open-Meteo<br/>Local temperature"]
+        Geo["Nominatim<br/>Landmark geocoding"]
+    end
+
+    Citizen --> App
+    Volunteer --> App
+    Coordinator --> App
+
+    App -->|Sign in| Auth
+    Auth -->|Identity tokens| App
+
+    App -->|HTTP requests| Gateway
+    Gateway -->|Invoke| Lambda
+
+    Lambda <-->|Read and write| DB
+    App -->|Presigned upload| S3
+    Lambda -->|Start transcription| Speech
+    Speech -->|Read audio| S3
+    Lambda --> Weather
+    Lambda --> Geo
+
+    classDef users fill:#f5f5f5,stroke:#687078,color:#222222
+    classDef frontend fill:#e5f3ed,stroke:#17634f,color:#123c35
+    classDef backend fill:#fff0db,stroke:#c66c16,color:#743d0b
+    classDef storage fill:#e5efff,stroke:#3267b0,color:#173e78
+    classDef service fill:#f1e9ff,stroke:#8053b8,color:#41246c
+
+    class Citizen,Volunteer,Coordinator users
+    class App,Auth frontend
+    class Gateway,Lambda backend
+    class DB,S3 storage
+    class Speech,Weather,Geo service
+```
+
+### AWS services
+
+| Service | Responsibility |
+|---|---|
+| AWS Amplify | Frontend hosting and deployment |
+| Amazon API Gateway | HTTP API routing and request handling |
+| AWS Lambda | Report processing, prioritisation and business logic |
+| Amazon DynamoDB | Persistent storage and transactional request claiming |
+| Amazon Cognito | Authentication and role-based access |
+| Amazon S3 | Private temporary voice recording storage |
+| Amazon Transcribe | Hindi and English speech transcription |
+| AWS SAM | Infrastructure as code and deployment |
+
+The repository also includes optional integrations for Amazon Bedrock extraction and scheduled notifications through EventBridge Scheduler and Amazon SNS. These integrations are inactive in the current deployment.
+
+[Detailed architecture](docs/architecture.md) · [AWS SAM template](infra/template.yaml) · [Design decisions](docs/DECISIONS.md)
+
+---
+
+## Technology stack
+
+| Layer | Technologies |
+|---|---|
+| Frontend | React, TypeScript, Vite |
+| Backend | Node.js, TypeScript, AWS Lambda |
+| Database | Amazon DynamoDB |
+| Authentication | Amazon Cognito |
+| Maps | Leaflet, React Leaflet, OpenStreetMap |
+| Weather and geocoding | Open-Meteo, Nominatim |
+| Voice processing | Amazon S3, Amazon Transcribe |
+| Infrastructure | AWS SAM, AWS Amplify |
+| Testing | Unit tests, Playwright browser tests |
+
+## Privacy and access control
+
+The platform handles information about people in vulnerable situations. Access to sensitive information is restricted by role.
+
+- Citizens can submit reports without creating accounts.
+- Reporters are instructed to avoid personal names and photographs.
+- Exact locations and directions are restricted to verified volunteers and coordinators.
+- Unverified users receive approximate location information.
+- Voice recordings are stored privately and deleted after transcription.
+- Coordinators control volunteer verification.
+
+---
+
+## Getting started
+
+### Prerequisites
+
+- Node.js 20 or later
+- npm
+
+### Installation
 
 ```bash
+git clone https://github.com/Chinnu-1217/last-warm-mile.git
+cd last-warm-mile
 npm ci
-npm run dev:api     # terminal 1: local API on http://localhost:3001 (in-memory store)
-npm run dev:web     # terminal 2: open http://localhost:5173
 ```
 
-Local development has no Cognito. A **DEV** picker in the header switches between simulated users: two verified volunteers, one unverified user and one coordinator. It exists only in development builds, and only the local API accepts it. The local API has no place-name geocoder, so drop a pin (or use “Enter coordinates manually”) when you report.
-
-To fill the local store with 40 clearly labelled SIMULATED Varanasi reports, run this from `backend/`:
+### Start the backend
 
 ```bash
-STORAGE_MODE=memory npx tsx scripts/seed-demo.ts
+npm run dev:api
 ```
 
-Then restart `npm run dev:api`. `--remove` deletes only the simulated requests.
+The local API runs at `http://localhost:3001`.
 
-## Checks
+### Start the frontend
+
+Open a second terminal in the repository root.
 
 ```bash
-npm run check       # typecheck, unit tests and production build for backend and frontend
+npm run dev:web
 ```
 
-The browser flows in [scripts/e2e/](scripts/e2e) cover claims and the 409 conflict, coordinator tools, stock conflicts, voice, and Cognito PKCE. Each one lists its prerequisites at the top of the file. What was run for this version, and what wasn't, is recorded in [docs/TESTING.md](docs/TESTING.md).
+Open [http://localhost:5173](http://localhost:5173).
 
-## Status and limitations
+### Local development
 
-- The development notes record Phases 1–3 as deployed to AWS (ap-south-1). Later phases and this interface redesign deploy with the next `bash scripts/deploy.sh`. Owner: confirm the live state before linking it.
-- Amazon Bedrock extraction is implemented, but it is blocked by an account restriction on the current AWS account. Live reports therefore use the rule-based parser, and the app labels them that way.
-- The Varanasi filter runs in the browser, on the up-to-50 ranked requests the API returns. The server does not enforce the pilot boundary.
-- Demo data is simulated and labelled **SIMULATED** everywhere it appears. It demonstrates the workflow and does not measure real-world impact.
+The local environment uses an in-memory data store and simulated identities. The development role selector allows switching between volunteers, an unverified user and a coordinator.
+
+Use a map pin or manual coordinates when submitting local reports because landmark geocoding is unavailable in the local API.
+
+## Testing
+
+Run type checks, unit tests and production builds for both workspaces.
+
+```bash
+npm run check
+```
+
+The recorded local validation results include:
+
+| Check | Result |
+|---|---|
+| Backend unit tests | 128 passed |
+| Frontend unit tests | 27 passed |
+| Type checking | Passed |
+| Production build | Passed |
+| Volunteer claim conflict handling | Passed locally |
+| DynamoDB Local integration tests | 15 skipped |
+
+Browser tests cover reporting, request claiming, delivery confirmation, coordinator workflows, inventory conflicts and authentication flows.
+
+The local claim test verifies that a second volunteer receives an HTTP 409 response after another volunteer has claimed the request. Concurrent claiming against live DynamoDB remains unverified.
+
+[Testing report](docs/TESTING.md) · [Browser test scripts](scripts/e2e)
+
+---
+
+## Current deployment and limitations
+
+The application is deployed on AWS and currently focuses on the Varanasi pilot.
+
+- **Report extraction** — The deployed application uses rule-based extraction. Amazon Bedrock integration is implemented but unavailable on the current AWS account.
+- **Voice reporting** — Hindi and English transcription is operational through Amazon Transcribe.
+- **Coordinator notifications** — Dashboard warnings are available. Automated email notifications are currently inactive.
+- **Geographic coverage** — The Varanasi boundary is applied in the frontend to the ranked requests returned by the API, currently limited to 50 per list.
+- **Demonstration data** — Simulated requests demonstrate application behaviour and do not represent measured real-world impact.
 
 ## Documentation
 
-| Document | What it covers |
+| Document | Description |
 |---|---|
-| [docs/architecture.md](docs/architecture.md) | Data flow, reliability and privacy choices, configuration |
-| [docs/DEMO.md](docs/DEMO.md) | A walkthrough under 3 minutes |
-| [docs/TESTING.md](docs/TESTING.md) | Checks run for this version, with skipped items and why |
-| [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md) | Data model, API routes, environment variables, AWS resources |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | Architecture decision log |
-| [docs/TEAM_ACCESS.md](docs/TEAM_ACCESS.md) | Verifying volunteers, coordinator access, adding developers |
-| [docs/PRE_DEPLOY_AUDIT.md](docs/PRE_DEPLOY_AUDIT.md) | Security and cost review before the first deploy |
-| [docs/development/](docs/development) | Historical engineering notes: handoff, task list, status log |
+| [System architecture](docs/architecture.md) | Architecture, data flow and service interactions |
+| [Engineering decisions](docs/DECISIONS.md) | Design choices and technical trade-offs |
+| [Testing](docs/TESTING.md) | Validation results and testing limitations |
+| [Demo walkthrough](docs/DEMO.md) | End-to-end application demonstration |
+| [Project reference](docs/PROJECT_CONTEXT.md) | API routes, data models and configuration |
+| [Access management](docs/TEAM_ACCESS.md) | Volunteer verification and coordinator access |
 
-**Deploy and operate (owner only, needs AWS credentials):** `bash scripts/deploy.sh` builds, tests, deploys and smoke-tests. `bash scripts/subscribe-alerts.sh <email>` sets up alert email. `bash scripts/seed-demo.sh [--remove]` adds or removes simulated data in the deployed tables. See [docs/TEAM_ACCESS.md](docs/TEAM_ACCESS.md).
+---
 
-## Safety
+## Team
 
-No photos or names of people sleeping outside. Exact locations are only for verified volunteers and coordinators. Voice recordings go to a private bucket and are deleted right after transcription.
+Built for **AWS Winter Hacks 2026** by students from the Indian Institute of Technology (BHU), Varanasi.
 
-## Team and credits
+| Member | Area of responsibility |
+|---|---|
+| [Sindhol Hemachandra](https://github.com/SHC31) | System architecture, backend engineering and request lifecycle |
+| [Sujay Sodum](https://github.com/sujaysodum-ctrl) | Frontend development, user experience and interactive maps |
+| [Sai Vivek Vemulapally](https://github.com/Chinnu-1217) | AWS infrastructure, authentication and cloud deployment |
+| [Tanish Chowdary Battina](https://github.com/TanishB09) | Prioritisation, duplicate detection and reliability testing |
 
-<!-- OWNER: add team members, their roles and contributions, and the AI tools you used and what each did. -->
+## Acknowledgements
 
-Built for AWS WinterHack 2026.
+### AI-assisted development
 
-- Illustration *Warmth at the Varanasi Ghats*: AI-generated for this project (owner to confirm the tool and the attribution wording).
-- Fonts: [DM Sans](frontend/public/assets/dm-sans-LICENSE.txt) and [Fraunces](frontend/public/assets/fraunces-LICENSE.txt), SIL Open Font License 1.1.
-- Icons adapted from [Lucide](https://lucide.dev) (ISC License, [notice](frontend/src/components/icons-LICENSE.txt)).
-- Maps: [Leaflet](https://leafletjs.com) and [React Leaflet](https://react-leaflet.js.org). Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Temperature from [Open-Meteo](https://open-meteo.com). Geocoding by [Nominatim](https://nominatim.org).
+Claude was used extensively for code generation, implementation, refactoring and development automation. ChatGPT assisted with product design, architectural discussions, interface design and documentation.
+
+### Open-source resources
+
+- [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors for map data.
+- [Leaflet](https://leafletjs.com/) and [React Leaflet](https://react-leaflet.js.org/) for interactive maps.
+- [Open-Meteo](https://open-meteo.com/) for weather data.
+- [Nominatim](https://nominatim.org/) for geocoding.
+- [Lucide](https://lucide.dev/) for icons, distributed under the ISC License.
+- [DM Sans](frontend/public/assets/dm-sans-LICENSE.txt) and [Fraunces](frontend/public/assets/fraunces-LICENSE.txt) under the SIL Open Font License.
+- The *Warmth at the Varanasi Ghats* illustration was AI-generated for this project.
+
+---
+
+<p align="center">
+  <strong>Last Warm Mile</strong><br/>
+  Helping communities coordinate winter relief, one request at a time.
+</p>
