@@ -49,6 +49,9 @@ if (APP) {
   const home = await fetch(APP).catch((e) => ({ status: 0, text: async () => String(e) }));
   const html = await home.text();
   check('web app loads', home.status === 200 && html.includes('id="root"'), `${APP} → ${home.status}`);
+  const h = (k) => home.headers?.get?.(k) ?? '';
+  check('security headers (nosniff, frame DENY, HSTS)', h('x-content-type-options') === 'nosniff' && h('x-frame-options') === 'DENY' && h('strict-transport-security').includes('max-age'),
+    `nosniff=${h('x-content-type-options')} frame=${h('x-frame-options')} hsts=${h('strict-transport-security')}`);
   const deep = await fetch(`${APP}/auth/callback`).catch(() => ({ status: 0, text: async () => '' }));
   check('SPA rewrite: /auth/callback serves the app', deep.status === 200 && (await deep.text()).includes('id="root"'), `got ${deep.status}`);
   const pre = await fetch(`${API}/requests/x/claim`, { method: 'OPTIONS', headers: { origin: APP, 'access-control-request-method': 'POST', 'access-control-request-headers': 'authorization,content-type' } });

@@ -252,6 +252,23 @@ Resources:
         - Source: '</^[^.]+$|\.(?!(css|gif|ico|jpg|jpeg|js|png|txt|svg|woff|woff2|ttf|map|json|webp|webmanifest)$)([^.]+$)/>'
           Target: /index.html
           Status: '200'
+      # Browser hardening. Referrer-Policy keeps the origin on cross-site requests: OSM's tile policy wants a
+      # Referer. Permissions-Policy allows location (reports, distances) and microphone (Phase 4 voice) for
+      # this site only. A Content-Security-Policy is a follow-up (needs the live API and Cognito origins tested).
+      CustomHeaders: |
+        customHeaders:
+          - pattern: '**'
+            headers:
+              - key: Strict-Transport-Security
+                value: max-age=31536000; includeSubDomains
+              - key: X-Content-Type-Options
+                value: nosniff
+              - key: X-Frame-Options
+                value: DENY
+              - key: Referrer-Policy
+                value: strict-origin-when-cross-origin
+              - key: Permissions-Policy
+                value: geolocation=(self), microphone=(self), camera=()
 
   WebAppBranch:
     Type: AWS::Amplify::Branch
@@ -483,6 +500,10 @@ Resources:
           Properties:
             ScheduleExpression: rate(10 minutes)
             Description: Last Warm Mile scheduled check (escalations, stuck claims)
+            # The next run is 10 minutes away anyway; the default (185 retries over 24 h) would pile up failed runs.
+            RetryPolicy: { MaximumRetryAttempts: 0, MaximumEventAgeInSeconds: 300 }
+      EventInvokeConfig:
+        MaximumRetryAttempts: 0
 
   # ---------------------------------------------------------------- Logs
   # Explicit log groups: bounded retention and deleted with the stack (implicit ones never expire and stay behind).

@@ -84,8 +84,8 @@ EventBridge re-ranking.
 
 ## Phase 7: Testing and deployment
 - [x] 7.1 Demo data (2026-12-19, D-041): `backend/scripts/seed-demo.ts` (40 simulated Varanasi reports through the real ingest path → 35 requests, 5 merged; 3 delivered + 2 claimed by simulated volunteers) and `scripts/seed-demo.sh` for the live stack (typed confirmation); `--remove` deletes only `is_simulated` rows (conditional delete)
-- [ ] End-to-end workflow tests (Playwright)
-- [ ] API validation / error handling review
+- [x] End-to-end workflow tests (Playwright): `scripts/e2e/` claim-flow, cognito-flow, coordinator-flow, stock-flow
+- [x] 7.2 API validation / error handling review (2026-12-19, D-042): schemas, size limits, error mapping and escaping OK; fixed: scheduled-check retries (Scheduler 185 → 0, Lambda async 2 → 0); added browser security headers on Amplify (+ smoke check). Follow-up: Content-Security-Policy
 - [ ] Amplify Hosting deploy (SPA rewrite rule `/<*>` → `/index.html`)
 - [ ] README architecture diagram + demo script (< 3 min)
 
