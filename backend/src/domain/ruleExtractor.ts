@@ -41,7 +41,7 @@ const URGENCY_WORDS = [
 
 /** Phrases that introduce a place: English prepositions and Hindi postpositions. */
 const PLACE_BEFORE = /\b(?:near|outside|at|opposite|behind|under|beside|next to|in front of)\s+(?:the\s+)?([a-z0-9][a-z0-9 .'-]{2,60}?)(?=[,.;!?]|\s+(?:there|with|and|no|have|has|need|needs|without)\b|$)/i;
-const PLACE_AFTER = /([a-z0-9][a-z0-9 .'-]{2,60}?)\s+(?:ke paas|ke pass|ke saamne|ke samne|ke peeche|ke piche|ke neeche|ke niche|pe|par|mein|me)\b/i;
+const PLACE_AFTER = /([a-z0-9][a-z0-9 .'-]{2,60}?)\s+(?:ke aas paas|ke aas pass|ke paas|ke pass|ke pas|k paas|ke saamne|ke samne|ke peeche|ke piche|ke pichhe|ke neeche|ke niche|ke bahar|ke baahar|ke andar|ke upar|ke oopar|ke bagal|ke bagal mein|ke kinare|ke nazdeek|ke nazdik|ke najdik|ke aage|pe|par|mein|me)\b/i;
 
 const LEADING_FILLER = new Set([...Object.keys(NUMBER_WORDS), ...PEOPLE_NOUNS, 'hai', 'hain', 'there', 'are', 'is', 'the', 'koi', 'kuch', 'yahan', 'wahan', 'and', 'aur']);
 

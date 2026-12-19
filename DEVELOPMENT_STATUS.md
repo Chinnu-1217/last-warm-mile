@@ -70,6 +70,12 @@ See `TASKS.md`. Highest priority: Bedrock extraction + Nominatim (Phase 2), then
 4. `urgency_words` are displayed but not scored (by design: the spec formula has no urgency term).
 5. Frontend `lib/types.ts` duplicates backend response types by hand: keep in sync.
 
+## First deploy (2026-12-19, by the owner)
+Stack `last-warm-mile` in ap-south-1. API: `https://is3qpiijr7.execute-api.ap-south-1.amazonaws.com`.
+`smoke-live.mjs --write`: **13/15 PASS** (health; public list coarse; `/volunteer/requests`, `/volunteers/me`, claim and deliver → 401 without token, with a forged token and with the DEV header; invalid report → 400; report with coordinates → 201; **Open-Meteo live: temp_c=20**; score + reason).
+- FAIL `extraction_method=rules`: AWS returns "Error 400 Operation not allowed" for Anthropic models on this account (also in the console workbench; not the Free plan; root user). Owner is opening an AWS Support case. The rules fallback works as designed.
+- FAIL geocoding (422): the rule extractor found no place in "… station ke bahar …" (missing postposition). Fixed (more Hindi postpositions + tests); needs a redeploy. Nominatim itself not yet exercised live.
+
 ## Pre-deploy audit (2026-12-18)
 Full report and owner checklist: `docs/PRE_DEPLOY_AUDIT.md`. Fixed: unverified users could see exact locations (D-031);
 uncapped Bedrock spend on the public report route → daily cap, fails closed (D-032); log retention, Cognito hardening,

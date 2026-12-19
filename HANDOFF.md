@@ -140,7 +140,10 @@ cd infra && sam deploy --guided   # samconfig.toml sets BedrockModelId=anthropic
 ## Last completed task
 Phase 3.2: Cognito user pool/app client/domain/groups + `CognitoJwt` authorizer in SAM; `GET /volunteer/requests` (authorized, exact) vs public `GET /requests` (coarse) (D-029); `GET/PUT /volunteers/me`; frontend managed-login + PKCE sign-in without a library (D-030), Profile page. All checks green; both browser E2E scripts pass.
 
-## ▶ The exact next task
+## Live status (2026-12-19)
+Deployed by the owner: stack `last-warm-mile` (ap-south-1), API `https://is3qpiijr7.execute-api.ap-south-1.amazonaws.com`. Live smoke 13/15 (see DEVELOPMENT_STATUS). Bedrock is blocked at the AWS account level ("Operation not allowed"); a Support case is pending. Next: owner redeploys (rule-extractor place fix), re-runs the smoke test, and tests sign-up → group → claim; then Amplify hosting.
+
+## ▶ The exact next task (original deploy plan; steps 1–2 done)
 **First deploy and live verification of the MVP loop. Ask the owner before running `sam deploy`** (creates billable, pay-per-use resources).
 The pre-deploy audit is done: the owner must work through the checklist at the end of `docs/PRE_DEPLOY_AUDIT.md` first.
 1. Owner prerequisites: AWS credentials for ap-south-1; Claude Opus 5.5 model access enabled in Bedrock; Budgets alert; data-location decision; Nominatim contact in `GeocoderUserAgent`.

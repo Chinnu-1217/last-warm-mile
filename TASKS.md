@@ -98,6 +98,10 @@ EventBridge re-ranking.
 ## Deploy (owner approved 2026-12-18)
 - [x] `scripts/deploy.sh` (identity check + confirm, check, sam deploy, outputs → frontend/.env.local, smoke test)
 - [x] `scripts/smoke-live.mjs` (health, coarse public list, 401 on authorized routes / forged token / DEV header; `--write`: Bedrock, Open-Meteo, Nominatim)
-- [!] Run the deploy: blocked until the owner runs `bash scripts/deploy.sh` with their AWS credentials (no owner machine attached to the cloud session)
-- [ ] Record outputs + smoke results in PROJECT_CONTEXT §9 / DEVELOPMENT_STATUS
+- [x] First deploy by the owner (2026-12-19): stack `last-warm-mile`, ap-south-1, API `https://is3qpiijr7.execute-api.ap-south-1.amazonaws.com`
+- [x] Live smoke 13/15 PASS (health, coarse public list, 401 on all authorized routes/forged token/DEV header, validation, report stored, Open-Meteo live)
+- [!] Bedrock: owner's account gets "Error 400 Operation not allowed" for Anthropic models even in the console workbench → AWS Support case (account-level restriction); app falls back to rules
+- [x] Geocode smoke failure: rule extractor missed "ke bahar" etc. → more Hindi postpositions added (redeploy needed)
+- [ ] Redeploy, re-run smoke (Nominatim live), test sign-up → verify → claim with a real Cognito user
+- [x] Record outputs + smoke results in PROJECT_CONTEXT §9 / DEVELOPMENT_STATUS
 - [ ] Amplify hosting + redeploy with AllowedOrigin and Amplify auth URLs

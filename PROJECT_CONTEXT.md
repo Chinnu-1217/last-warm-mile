@@ -232,8 +232,9 @@ Errors: `{error: string, details?: string[]}` with 400 (validation), 404, 413, 4
 
 ## 9. AWS resources
 
-**Created in AWS so far: NONE.** Everything is defined in `infra/template.yaml` but not deployed (no AWS CLI/SAM or
-account credentials in the dev sandbox). Planned stack: `last-warm-mile` in `ap-south-1` (Mumbai).
+**Deployed 2026-12-19 by the owner** from `infra/template.yaml`: stack `last-warm-mile` in `ap-south-1` (Mumbai).
+ApiUrl `https://is3qpiijr7.execute-api.ap-south-1.amazonaws.com`. The Cognito IDs are in the stack outputs (public values,
+written to the owner's `frontend/.env.local`). The table below lists what the stack contains.
 
 | Logical ID | Type | Deployed? |
 |---|---|---|

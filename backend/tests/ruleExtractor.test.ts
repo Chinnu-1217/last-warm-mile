@@ -39,4 +39,17 @@ describe('extractWithRules', () => {
   it('defaults to blanket for unknown needs (winter focus)', () => {
     expect(extractWithRules('2 people by the river').need).toBe('blanket');
   });
+
+  it.each([
+    ['3 log Varanasi Junction station ke bahar, thand bahut hai', 'varanasi junction station'],
+    ['TEST REPORT, please ignore: 3 log Varanasi Junction station ke bahar, thand bahut hai', 'varanasi junction station'],
+    ['2 bachche Cantt station ke andar so rahe hain', 'cantt station'],
+    ['ek aadmi Assi ghat ke kinare, kambal chahiye', 'assi ghat'],
+    ['4 log BHU gate ke aas paas', 'bhu gate'],
+    ['do log Godowlia chowk ke nazdeek', 'godowlia chowk'],
+    ['1 aurat Lanka market ke bagal mein baithi hai', 'lanka market'],
+  ])('finds places with more Hindi postpositions: %s', (text, place) => {
+    expect(extractWithRules(text).place_text).toBe(place);
+  });
 });
+
