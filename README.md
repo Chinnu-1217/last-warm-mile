@@ -6,7 +6,7 @@ A serverless winter relief coordination platform connecting citizens, verified v
 
 **AWS Winter Hacks 2026 · Varanasi, India**
 
-[Live Application](https://main.d8owy1s2yakvw.amplifyapp.com/) · [Report a Need](https://main.d8owy1s2yakvw.amplifyapp.com/report) · [Architecture](ARCHITECTURE.md) · [Engineering Decisions](docs/DECISIONS.md) · [Testing](TESTING.md)
+**[▶ Watch Demo (2:58)](https://youtu.be/zb63YFG-qgI)** · **[Live Application](https://main.d8owy1s2yakvw.amplifyapp.com/)** · **[Architecture](ARCHITECTURE.md)**
 
 [![Last Warm Mile](docs/images/home.webp)](https://main.d8owy1s2yakvw.amplifyapp.com/)
 
