@@ -8,7 +8,7 @@ Environment: Linux container, Node 22.23, npm 10.9, Chromium through Playwright 
 
 | Check | Command | Before the redesign | After |
 |---|---|---|---|
-| Typecheck, unit tests, build (both workspaces) | `npm run check` | Pass. Backend 128 passed, 15 skipped (DynamoDB Local integration tests, opt-in). Frontend 16 passed | Pass. Backend unchanged. Frontend 27 passed |
+| Typecheck, unit tests, build (both workspaces) | `npm run check` | Pass. Backend 128 passed, 15 skipped (DynamoDB Local integration tests, opt-in). Frontend 16 passed | Pass. Backend 129 passed, 15 skipped (latest run, 2026-12-20). Frontend 27 passed |
 | Service-area helper | `frontend/src/lib/serviceArea.test.ts` | n/a (new) | 10 tests pass: inclusive edges, points just outside each edge, swapped lat/lon, NaN and Infinity, remote origin ignored, server order preserved, zero and null distances, approximate points near the edge sent to review, stale-selection clearing |
 | Claim race | `node scripts/e2e/claim-flow.cjs` | Pass | Pass. Anonymous report with a map pin; two verified volunteers; one claim succeeds and the other gets 409 (“Another volunteer just claimed this request…”); delivery with a note shows up in history; the open list is empty afterwards |
 | Coordinator tools | `node scripts/e2e/coordinator-flow.cjs` | Pass | Pass. A volunteer is blocked from the dashboard; verify; volunteer claims and releases; coordinator releases a stuck claim; close with a reason; volunteers no longer see the closed request |

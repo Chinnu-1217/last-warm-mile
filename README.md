@@ -287,11 +287,11 @@ Run type checks, unit tests and production builds for both workspaces.
 npm run check
 ```
 
-The recorded local validation results include **155 passing unit tests** across the frontend and backend.
+The recorded local validation results include **156 passing unit tests** across the frontend and backend.
 
 | Check | Result |
 |---|---|
-| Backend unit tests | 128 passed |
+| Backend unit tests | 129 passed |
 | Frontend unit tests | 27 passed |
 | Type checking | Passed |
 | Production build | Passed |
