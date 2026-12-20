@@ -49,6 +49,13 @@ the user pool id is in the stack outputs) → assign it to the teammate's Identi
 ## 3. Work on the code (developers)
 - GitHub: the repo owner adds them under **Settings → Collaborators** on `Chinnu-1217/last-warm-mile`.
 - Local development needs **no AWS access**: `npm install`, `npm run dev:api`, `npm run dev:web` (simulated DEV
-  volunteers, in-memory data). See README and docs/development/HANDOFF.md.
+  volunteers, in-memory data). See the [README](../README.md) and [TESTING.md](../TESTING.md).
 - Deploying needs AWS access in this account (Identity Center user with a deploy permission set). Keep the number of
   people who can deploy small. Run `bash scripts/deploy.sh` (full) or `bash scripts/deploy-frontend.sh` (frontend only).
+- Deployment prerequisites: Node 22+, AWS CLI v2 and AWS SAM CLI, signed in to this account (`aws configure` or
+  `aws sso login`; check with `aws sts get-caller-identity`), region `ap-south-1`. Stop any local `npm run dev:*` first:
+  on Windows they lock files and make `npm ci` fail.
+- If SAM reports "No changes to deploy", the backend is already current and the script stops before the frontend step.
+  Run `bash scripts/deploy-frontend.sh` to publish frontend changes.
+- Bedrock extraction needs the model switched on once by an admin in the Bedrock console (ap-south-1), and the account
+  must allow Anthropic models. Without it, reports use the rule-based parser. See [PRE_DEPLOY_AUDIT.md](PRE_DEPLOY_AUDIT.md) §5.

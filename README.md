@@ -6,9 +6,9 @@ A serverless winter relief coordination platform connecting citizens, verified v
 
 **AWS Winter Hacks 2026 · Varanasi, India**
 
-[Live Application](https://main.d8owy1s2yakvw.amplifyapp.com/) · [Report a Need](https://main.d8owy1s2yakvw.amplifyapp.com/report) · [Architecture](docs/architecture.md) · [Engineering Decisions](docs/DECISIONS.md) · [Testing](docs/TESTING.md)
+[Live Application](https://main.d8owy1s2yakvw.amplifyapp.com/) · [Report a Need](https://main.d8owy1s2yakvw.amplifyapp.com/report) · [Architecture](ARCHITECTURE.md) · [Engineering Decisions](docs/DECISIONS.md) · [Testing](TESTING.md)
 
-[![Last Warm Mile](docs/home.webp)](https://main.d8owy1s2yakvw.amplifyapp.com/)
+[![Last Warm Mile](docs/images/home.webp)](https://main.d8owy1s2yakvw.amplifyapp.com/)
 
 ## The problem
 
@@ -48,7 +48,7 @@ flowchart LR
 
 | Report a need | Find nearby requests | Understand priority |
 |:---:|:---:|:---:|
-| ![Citizen reporting](docs/report.webp) | ![Volunteer requests](docs/queue.webp) | ![Priority breakdown](docs/priority.webp) |
+| ![Citizen reporting](docs/images/report.webp) | ![Volunteer requests](docs/images/queue.webp) | ![Priority breakdown](docs/images/priority.webp) |
 
 ### Citizens
 
@@ -71,7 +71,7 @@ flowchart LR
 
 <br>
 
-![Volunteer claims and delivery management](docs/claim.webp)
+![Volunteer claims and delivery management](docs/images/claim.webp)
 
 </details>
 
@@ -88,9 +88,9 @@ flowchart LR
 
 <br>
 
-![Coordinator dashboard](docs/coordinator.webp)
+![Coordinator dashboard](docs/images/coordinator.webp)
 
-![Inventory management](docs/inventory.webp)
+![Inventory management](docs/images/inventory.webp)
 
 </details>
 
@@ -188,7 +188,7 @@ Coordinators can investigate these cases and release stalled claims so another v
 
 Last Warm Mile uses a serverless AWS architecture with a React frontend, TypeScript backend and infrastructure defined through AWS SAM.
 
-![Last Warm Mile AWS System Architecture](docs/system-design.png)
+![Last Warm Mile AWS System Architecture](docs/diagrams/system-design.png)
 
 ### AWS services
 
@@ -209,7 +209,7 @@ The browser uploads a voice recording to a private S3 bucket using a presigned u
 
 Temporary audio is removed after processing, with a storage lifecycle policy providing additional cleanup.
 
-[Detailed architecture](docs/architecture.md) · [AWS SAM template](infra/template.yaml) · [Engineering decisions](docs/DECISIONS.md)
+[Detailed architecture](ARCHITECTURE.md) · [AWS SAM template](infra/template.yaml) · [Engineering decisions](docs/DECISIONS.md)
 
 ---
 
@@ -301,7 +301,7 @@ The local browser test verifies that a second volunteer receives an HTTP 409 res
 
 The detailed testing report documents the test environment, integration coverage and remaining verification work.
 
-[Testing report](docs/TESTING.md) · [Browser test scripts](scripts/e2e)
+[Testing report](TESTING.md) · [Browser test scripts](scripts/e2e)
 
 ---
 
@@ -327,11 +327,12 @@ Simulated demonstration requests illustrate the application workflow and do not 
 
 | Document | Description |
 |---|---|
-| [System architecture](docs/architecture.md) | Architecture, data flow and service interactions |
+| [System architecture](ARCHITECTURE.md) | Architecture, data flow and service interactions |
 | [Engineering decisions](docs/DECISIONS.md) | Design choices and technical trade-offs |
-| [Testing](docs/TESTING.md) | Validation results and testing coverage |
+| [Testing](TESTING.md) | Validation results and testing coverage |
 | [Demo walkthrough](docs/DEMO.md) | End-to-end application demonstration |
-| [Project reference](docs/PROJECT_CONTEXT.md) | API routes, data models and configuration |
+| [Technical reference](docs/PROJECT_CONTEXT.md) | Data model attributes, API contracts, environment variables and AWS resources |
+| [Pre-deployment audit](docs/PRE_DEPLOY_AUDIT.md) | Security, IAM and cost review recorded before the first deployment |
 | [Access management](docs/TEAM_ACCESS.md) | Volunteer verification and coordinator access |
 
 ---

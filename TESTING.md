@@ -16,6 +16,8 @@ Environment: Linux container, Node 22.23, npm 10.9, Chromium through Playwright 
 | Voice | `node scripts/e2e/voice-flow.cjs` | Pass | Pass. Chromium’s fake microphone records; S3 upload and Transcribe are **mocked in the browser**; the Devanagari transcript lands in the text box; the real local API extracts it |
 | Cognito PKCE | `node scripts/e2e/cognito-flow.cjs` (Vite with test Cognito env) | Pass | Pass. PKCE S256 verifier matches; code grant; signed-in email shown; DEV picker hidden; Bearer token on `/volunteer/requests`; replayed callback rejected. Console shows only blocked tile requests |
 
+`claim-flow` makes the two claim attempts one after the other: the second volunteer's page still shows the request, the first claim succeeds, and the second gets 409. Truly simultaneous claiming against the live DynamoDB tables has not been independently verified. The earlier DynamoDB Local race test is listed under “Earlier recorded results”.
+
 No e2e script or selector was changed. The redesign keeps every label and class the scripts depend on (see “Selector compatibility” below).
 
 ## Extra browser checks for the redesign
@@ -47,6 +49,79 @@ Home at 1440, 768, 390 and 360 px. Report at 390 and 1440 px. The queue at 1440,
 | Real microphone and real devices (iOS Safari, Android Chrome) | Headless Chromium only |
 | Screen reader pass (NVDA, VoiceOver) | No screen reader available. Keyboard and focus were checked only for the menus and disclosures above |
 | 1440 px Firefox and Safari | Only Chromium is installed |
+
+## Live deployment checks
+
+The table above covers the redesign test run, which made no live calls. Results for the deployed stack (`last-warm-mile`, `ap-south-1`) were recorded separately.
+
+Recorded by the project owner with `scripts/smoke-live.mjs` on 2026-12-19:
+
+| Run | Result |
+|---|---|
+| First deploy, `--write` | 13 of 15 checks passed. Passed: health; coarse public list; 401 on every authorized route without a token, with a forged token and with the DEV header; invalid report rejected with 400; report with coordinates stored with 201; live Open-Meteo temperature; score and reason. Failed: Bedrock extraction (the account returns “Operation not allowed” for Anthropic models, so the rule-based parser was used) and geocoding of one sample report (the parser found no place, which was then fixed) |
+| Redeploy, `--write` | 14 of 15 passed. Nominatim was verified live (a report without coordinates resolved to `varanasi junction station`, `location_source=geocoded`). Only Bedrock still failed |
+| Web app, `--app` | All checks passed: the app loads (200), the `/auth/callback` SPA rewrite works (200), and CORS allows the app origin and refuses others |
+
+Confirmed by the team on the deployed application:
+
+- Hindi and English voice transcription works.
+- Extraction uses the rule-based parser; Amazon Bedrock is unavailable on the account.
+- Coordinator dashboard warnings are available. Automated email alerts are inactive.
+
+Live smoke runs with `--write` add clearly labelled TEST reports. Close them from the Coordinator dashboard with the reason “Test report”.
+
+## Earlier recorded results
+
+These come from the development notes for 2026-12-18 and 2026-12-19, before the redesign:
+
+- **DynamoDB Local:** 136 of 136 backend tests passed, including the opt-in integration tests (Phase 4, 2026-12-19). In those tests, 10 concurrent claims on one request produced exactly 1 winner and 9 conflicts. A 20-way concurrent stock pickup never took stock below zero, and 10 concurrent Bedrock budget calls with a limit of 3 allowed exactly 3.
+- **Infrastructure:** `cfn-lint infra/template.yaml` reported no findings. The local SAM transform produced 72 resources.
+- **Browser flows on DynamoDB Local:** `claim-flow` passed (report, claim, second volunteer gets 409, delivered with a note).
+
+## Running the checks locally
+
+Run these from the repository root unless noted otherwise.
+
+```bash
+npm ci
+npm run check
+```
+
+**Local API with Varanasi geocoding** (calls `nominatim.openstreetmap.org`):
+
+```bash
+CITY_NAME=Varanasi CITY_VIEWBOX=82.85,25.20,83.10,25.45 npm run dev:api
+```
+
+### Run DynamoDB Local
+
+These are the opt-in integration tests, which are skipped without `DYNAMODB_ENDPOINT`. You need Java 17+ and DynamoDB Local (https://s3.us-west-2.amazonaws.com/dynamodb-local/dynamodb_local_latest.tar.gz). Start it from its folder:
+
+```bash
+java -Djava.library.path=./DynamoDBLocal_lib -jar DynamoDBLocal.jar -inMemory -port 8000
+```
+
+Then, from `backend/`:
+
+```bash
+DYNAMODB_ENDPOINT=http://localhost:8000 npx vitest run
+DYNAMODB_ENDPOINT=http://localhost:8000 npx tsx scripts/create-local-tables.ts
+STORAGE_MODE=dynamodb REQUESTS_TABLE=lwm-requests CLAIMS_TABLE=lwm-claims DYNAMODB_ENDPOINT=http://localhost:8000 npx tsx src/local/server.ts
+```
+
+### Browser flows
+
+With the local API and `npm run dev:web` running, run each flow from the repository root, for example `node scripts/e2e/claim-flow.cjs`. Each script lists its prerequisites at the top. `claim-flow`, `coordinator-flow` and `stock-flow` expect an empty store.
+
+The Cognito flow needs a second Vite instance with test Cognito settings. Vite allows one dev server per project, so stop `npm run dev:web` first, or pass `--bypass-lock`:
+
+```bash
+cd frontend && VITE_COGNITO_DOMAIN=https://lwm-test.auth.ap-south-1.amazoncognito.com VITE_COGNITO_CLIENT_ID=testclient npx vite --port 5174
+```
+
+```bash
+BASE_URL=http://localhost:5174 node scripts/e2e/cognito-flow.cjs
+```
 
 ## Selector compatibility
 

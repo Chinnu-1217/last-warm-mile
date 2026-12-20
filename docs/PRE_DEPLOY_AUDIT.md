@@ -2,6 +2,11 @@
 
 _Date: 2026-12-18 · Scope: everything in `main` up to this audit · Nothing was deployed and no AWS credentials were used._
 
+> **Status:** this is the audit recorded before the first deployment, kept as written. Features added afterwards (voice,
+> stock, coordinator tools, alerts) are not covered by its tables, and its references to the development task list now
+> point to [TESTING.md](../TESTING.md) and [ARCHITECTURE.md](../ARCHITECTURE.md). The open items from the owner checklist
+> and later reviews are listed in [ARCHITECTURE.md → Security and operational considerations](../ARCHITECTURE.md#security-and-operational-considerations).
+
 How it was checked: code review; `cfn-lint`; the SAM template expanded locally with AWS's own translator
 (`aws-sam-translator` 1.118.0, with no credentials and no AWS calls) to see the exact CloudFormation resources, routes,
 authorizers and IAM; all unit, integration and browser tests; Claude-in-Bedrock docs (platform.claude.com). The AWS

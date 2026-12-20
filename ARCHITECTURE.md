@@ -1,6 +1,6 @@
 # System Architecture
 
-[← Back to README](../README.md) · [Engineering Decisions](DECISIONS.md) · [Testing](TESTING.md) · [Project Reference](PROJECT_CONTEXT.md)
+[← Back to README](README.md) · [Engineering Decisions](docs/DECISIONS.md) · [Testing](TESTING.md) · [Technical Reference](docs/PROJECT_CONTEXT.md)
 
 Last Warm Mile is a serverless winter relief coordination platform built on AWS. Its architecture supports anonymous reporting, multilingual voice input, urgency-based prioritisation, volunteer coordination and inventory management.
 
@@ -25,7 +25,7 @@ The system separates public reporting from authenticated volunteer operations an
 
 ## 1. Architecture overview
 
-![Last Warm Mile AWS System Architecture](system-design.png)
+![Last Warm Mile AWS System Architecture](docs/diagrams/system-design.png)
 
 The application consists of four primary layers.
 
@@ -47,7 +47,7 @@ Infrastructure is defined using AWS Serverless Application Model (SAM).
 - **Resilience** — Core reporting remains available when optional integrations are unavailable.
 - **Maintainability** — Business logic is separated from HTTP handling and database access.
 
-[View infrastructure template →](../infra/template.yaml)
+[View infrastructure template →](infra/template.yaml)
 
 ---
 
@@ -55,7 +55,7 @@ Infrastructure is defined using AWS Serverless Application Model (SAM).
 
 Each assistance request follows a defined lifecycle, from initial reporting to delivery or administrative closure.
 
-![Request lifecycle and state transitions](request-lifecycle.png)
+![Request lifecycle and state transitions](docs/diagrams/request-lifecycle.png)
 
 | State | Description |
 |---|---|
@@ -103,7 +103,7 @@ The application converts the report into structured information.
 
 The request is then ranked alongside other open requests and made available to verified volunteers.
 
-[View request processing implementation →](../backend/src/services/requestService.ts)
+[View request processing implementation →](backend/src/services/requestService.ts)
 
 ---
 
@@ -111,18 +111,18 @@ The request is then ranked alongside other open requests and made available to v
 
 The backend uses TypeScript with separate responsibilities for HTTP handling, application services, business logic and data access.
 
-![Backend architecture and separation of responsibilities](backend-layers.png)
+![Backend architecture and separation of responsibilities](docs/diagrams/backend-layers.png)
 
 ### Code organisation
 
 | Directory | Responsibility |
 |---|---|
-| [handlers](../backend/src/handlers/) | HTTP request handling and responses |
-| [services](../backend/src/services/) | Application workflows and external integrations |
-| [domain](../backend/src/domain/) | Scoring, validation, extraction and domain rules |
-| [repositories](../backend/src/repositories/) | Database access and conditional operations |
-| [lib](../backend/src/lib/) | Authentication, configuration and shared HTTP utilities |
-| [local](../backend/src/local/) | Local development server |
+| [handlers](backend/src/handlers/) | HTTP request handling and responses |
+| [services](backend/src/services/) | Application workflows and external integrations |
+| [domain](backend/src/domain/) | Scoring, validation, extraction and domain rules |
+| [repositories](backend/src/repositories/) | Database access and conditional operations |
+| [lib](backend/src/lib/) | Authentication, configuration and shared HTTP utilities |
+| [local](backend/src/local/) | Local development server |
 
 ### Repository abstraction
 
@@ -148,13 +148,22 @@ This separation allows business rules to be tested independently of AWS infrastr
 | 5 | Repository | Read or update persistent data |
 | 6 | Lambda handler | Return the HTTP response |
 
+### Extending the backend
+
+These conventions keep a single implementation of each concern.
+
+- Scoring lives only in [`backend/src/domain/scoring.ts`](backend/src/domain/scoring.ts), and HTTP helpers only in [`backend/src/lib/http.ts`](backend/src/lib/http.ts).
+- A new Lambda is a file in `backend/src/handlers/` that exports `handler` and a `make…Handler` factory for tests. It also needs a route in [`backend/src/local/server.ts`](backend/src/local/server.ts) and a function with a least-privilege policy in [`infra/template.yaml`](infra/template.yaml). The build script picks up handler files automatically.
+- New table access means a repository interface plus DynamoDB and in-memory adapters, tested against DynamoDB Local.
+- The frontend calls the API only through [`frontend/src/lib/api.ts`](frontend/src/lib/api.ts). Response types in `frontend/src/lib/types.ts` mirror the backend types by hand and must be kept in sync.
+
 ---
 
 ## 4. Data model
 
 Amazon DynamoDB stores operational data across tables with distinct responsibilities.
 
-![DynamoDB tables, primary keys and logical relationships](data-model.png)
+![DynamoDB tables, primary keys and logical relationships](docs/diagrams/data-model.png)
 
 ### Table responsibilities
 
@@ -189,7 +198,7 @@ The requests table uses a secondary index on request status and creation time.
 
 Open requests are rescored when retrieved so that waiting time remains current without continuously rewriting database records.
 
-[Request repository](../backend/src/repositories/dynamoRequestRepository.ts) · [Stock repository](../backend/src/repositories/stockRepository.ts) · [Domain types](../backend/src/domain/types.ts)
+[Request repository](backend/src/repositories/dynamoRequestRepository.ts) · [Stock repository](backend/src/repositories/stockRepository.ts) · [Domain types](backend/src/domain/types.ts)
 
 ---
 
@@ -206,7 +215,7 @@ The backend uses a DynamoDB transaction containing two operations.
 
 Both operations must succeed for the transaction to complete.
 
-![Concurrent request claiming using DynamoDB transactions](claim-conflict.png)
+![Concurrent request claiming using DynamoDB transactions](docs/diagrams/claim-conflict.png)
 
 The diagram illustrates the expected transaction behaviour when two volunteers attempt to claim the same request.
 
@@ -249,7 +258,7 @@ Supply deductions also check that sufficient stock exists before reducing the av
 | Edit inventory | Optimistic version checking |
 | Collect supplies | Atomic quantity update with availability check |
 
-[Claim implementation](../backend/src/repositories/dynamoRequestRepository.ts) · [Inventory implementation](../backend/src/repositories/stockRepository.ts)
+[Claim implementation](backend/src/repositories/dynamoRequestRepository.ts) · [Inventory implementation](backend/src/repositories/stockRepository.ts)
 
 ---
 
@@ -295,7 +304,7 @@ If temperature information is unavailable, the temperature component contributes
 
 The scoring weights are initial pilot heuristics that can be refined through field feedback.
 
-[View scoring implementation →](../backend/src/domain/scoring.ts)
+[View scoring implementation →](backend/src/domain/scoring.ts)
 
 ### Duplicate detection
 
@@ -312,7 +321,7 @@ The nearest matching request is selected for merging. Exact repeats do not incre
 
 Conditional updates and retries protect against conflicting changes during the merge process.
 
-[View duplicate detection implementation →](../backend/src/services/requestService.ts)
+[View duplicate detection implementation →](backend/src/services/requestService.ts)
 
 ---
 
@@ -349,7 +358,7 @@ A registered volunteer initially receives limited access. A coordinator verifies
 
 Authorisation is derived from Cognito group membership, with enforcement performed by the backend.
 
-[View authentication implementation →](../backend/src/lib/auth.ts)
+[View authentication implementation →](backend/src/lib/auth.ts)
 
 ---
 
@@ -357,7 +366,7 @@ Authorisation is derived from Cognito group membership, with enforcement perform
 
 Voice input allows citizens to describe a requirement without typing.
 
-![Voice reporting pipeline using Amazon S3 and Amazon Transcribe](voice-flow.png)
+![Voice reporting pipeline using Amazon S3 and Amazon Transcribe](docs/diagrams/voice-flow.png)
 
 ### Processing workflow
 
@@ -382,7 +391,7 @@ Voice input allows citizens to describe a requirement without typing.
 
 Text reporting remains available independently of voice transcription.
 
-[View voice processing implementation →](../backend/src/services/voice.ts)
+[View voice processing implementation →](backend/src/services/voice.ts)
 
 ---
 
@@ -424,7 +433,7 @@ The map and request list use the same filtered dataset.
 
 The current pilot applies geographic filtering in the browser after retrieving up to 50 ranked requests per list. Server-side geographic queries are a future extension for larger deployments.
 
-[View geographic filtering implementation →](../frontend/src/lib/serviceArea.ts)
+[View geographic filtering implementation →](frontend/src/lib/serviceArea.ts)
 
 ---
 
@@ -476,7 +485,7 @@ The application exposes HTTP endpoints through Amazon API Gateway, with Lambda f
 | `POST` | `/voice/transcribe` | Start transcription |
 | `GET` | `/voice/transcribe/{id}` | Retrieve transcription status |
 
-[View API handlers →](../backend/src/handlers/)
+[View API handlers →](backend/src/handlers/)
 
 ---
 
@@ -543,18 +552,46 @@ Infrastructure configuration is maintained alongside the application source code
 
 | Resource | Purpose |
 |---|---|
-| [SAM template](../infra/template.yaml) | AWS resources, permissions and service configuration |
-| [Deployment script](../scripts/deploy.sh) | Build, validation and deployment workflow |
-| [Infrastructure directory](../infra/) | Deployment configuration |
+| [SAM template](infra/template.yaml) | AWS resources, permissions and service configuration |
+| [Deployment script](scripts/deploy.sh) | Build, validation and deployment workflow |
+| [Infrastructure directory](infra/) | Deployment configuration |
 | [Testing documentation](TESTING.md) | Validation results and environment coverage |
+
+### Security and operational considerations
+
+Controls in place, from the [pre-deployment audit](docs/PRE_DEPLOY_AUDIT.md) and later reviews:
+
+- Each Lambda function has only the actions it needs, on its own tables and resources. The only DynamoDB scan is the stock function's, on the Stock table. The only DynamoDB delete is the release function's, which removes the claim record from the Claims table.
+- The local development identity header is ignored inside Lambda.
+- Logs record error kinds and HTTP statuses, not report text or locations.
+- API throttling is 20 requests per second (burst 50) on all routes, and 1 per second (burst 5) on the public `POST /reports` route.
+- CORS allows the Amplify origin and `http://localhost:5173`. Amplify serves HSTS, `nosniff`, `X-Frame-Options: DENY` and a strict referrer policy.
+- The Cognito user pool and the four data tables are retained if the stack is deleted, and the user pool has deletion protection on.
+
+Open items:
+
+- No Content-Security-Policy header yet (follow-up noted in `infra/template.yaml` and [D-042](docs/DECISIONS.md)).
+- `BedrockResourceArn` defaults to `*`. It grants only `bedrock-mantle:CreateInference`, and only while a Bedrock model is configured.
+- The committed configuration sets no contact address in `GeocoderUserAgent`, which the Nominatim usage policy asks for.
+- DynamoDB point-in-time recovery is off.
+- Cognito's built-in email sender allows about 50 emails per day. Switch to Amazon SES before a large volunteer drive.
+- If Bedrock extraction is enabled in `ap-south-1`, only the Global endpoint is offered, so report text may be processed outside India.
+
+Known limitations:
+
+- The rule-based extractor is heuristic. For example, English "do" directly before a people noun is read as Hindi "two".
+- Urgency words are displayed but not scored.
+- A newly verified volunteer must sign out and in again, because group membership is read from the token.
+- The Varanasi viewbox is an approximate rectangle.
 
 ---
 
 ## Related documentation
 
-- [Project overview](../README.md)
-- [Engineering decisions](DECISIONS.md)
+- [Project overview](README.md)
+- [Engineering decisions](docs/DECISIONS.md)
 - [Testing and validation](TESTING.md)
-- [Project reference](PROJECT_CONTEXT.md)
-- [Demo walkthrough](DEMO.md)
-- [Access management](TEAM_ACCESS.md)
+- [Technical reference](docs/PROJECT_CONTEXT.md)
+- [Pre-deployment audit](docs/PRE_DEPLOY_AUDIT.md)
+- [Demo walkthrough](docs/DEMO.md)
+- [Access management](docs/TEAM_ACCESS.md)
